@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>精算表演習 | OZAWA SEMINAR</title>
+  <link rel="stylesheet" href="./css/common.css" />
+  <link rel="stylesheet" href="./css/seisanhyo.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner header-wide">
+      <a href="index.html" id="header-brand-link" class="brand-link">
+        <div class="brand-dots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <span class="brand-en">OZAWA SEMINAR</span>
+          <h1 class="brand-title">精算表演習</h1>
+        </div>
+      </a>
+      <nav class="header-nav">
+        <button type="button" id="header-back-list-btn" class="nav-pill nav-pill-outline hidden">← 問題選択に戻る</button>
+        <a href="index.html" id="header-home-btn" class="nav-pill">トップメニューに戻る</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container container-wide">
+    <!-- 問題一覧画面 -->
+    <section id="list-screen">
+      <div class="card list-header-card">
+        <div class="toolbar-top">
+          <div class="toolbar-title">
+            <span class="badge badge-navy">WORKSHEET PRACTICE</span>
+            <h2>精算表 問題一覧</h2>
+            <p>1問ずつ選んで演習できます（正答率70%以上で合格）。修正が絡むマスと当期純利益に金額を入力して採点します。</p>
+          </div>
+          <div class="action-row">
+            <button type="button" id="random-all-btn" class="btn btn-blue">ランダムで1問選ぶ</button>
+          </div>
+        </div>
+
+        <div class="summary-strip">
+          <span>全 <strong id="total-problems-count">0</strong> 問</span>
+          <span>・</span>
+          <span>合格済み：<strong id="passed-count">0</strong> 問</span>
+          <span>・</span>
+          <span>未合格：<strong id="unpassed-count">0</strong> 問</span>
+        </div>
+      </div>
+
+      <div id="problem-grid" class="problem-grid"></div>
+    </section>
+
+    <!-- 演習画面（1問ずつ） -->
+    <section id="quiz-screen" class="hidden">
+      <!-- 常時見えるステータスバー（タイマー＋入力進捗） -->
+      <div class="quiz-sticky-bar">
+        <div class="quiz-heading">
+          <h2 id="quiz-title">精算表 第1問</h2>
+          <span id="quiz-unit-badge" class="badge badge-sky">単位：円</span>
+        </div>
+        <div class="quiz-live-metrics">
+          <span id="quiz-timer-pill" class="timer-pill" aria-live="off">⏱ 00分00秒</span>
+          <span id="filled-progress" class="progress-pill">入力済 0 / 0 マス</span>
+        </div>
+      </div>
+
+      <!-- 採点結果バナー＋小澤先生フィードバック -->
+      <div id="result-banner" class="result-banner hidden">
+        <div class="result-top-row">
+          <div>
+            <div class="result-score-line">
+              <span id="result-judge-pill" class="result-judge-pill">合格</span>
+              <span id="result-score-text" class="result-score-big">0 / 0点（0%）</span>
+              <span id="result-time-badge" class="result-time-badge">⏱ 00分00秒</span>
+            </div>
+            <div id="result-sub-text" class="result-sub"></div>
+          </div>
+          <div class="action-row">
+            <button type="button" id="result-retry-btn" class="btn btn-outline btn-sm">もう一度解く</button>
+            <button type="button" id="result-next-btn" class="btn btn-primary btn-sm">次の問題へ →</button>
+          </div>
+        </div>
+        <div class="result-mentor-row">
+          <div class="result-mentor-avatar-wrap">
+            <img id="result-mentor-avatar" class="mentor-avatar" alt="小澤先生" />
+          </div>
+          <div>
+            <span class="result-mentor-name">小澤先生のコメント</span>
+            <p id="result-mentor-comment" class="result-mentor-comment"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 決算整理事項 -->
+      <div class="card adj-card">
+        <div class="adj-card-header">
+          <h3>決算整理事項</h3>
+          <button type="button" id="toggle-adj-btn" class="btn btn-soft btn-sm">折りたたむ</button>
+        </div>
+        <div id="adj-body">
+          <p id="instruction-text" class="instruction-text"></p>
+          <ol id="adj-list" class="adj-list"></ol>
+        </div>
+      </div>
+
+      <!-- 精算表テーブル -->
+      <div class="card worksheet-card">
+        <div class="worksheet-bar">
+          <h3>精算表（番号付きマスに半角数字で入力 ／ 最下段の合計欄は任意・採点外）</h3>
+          <span class="scroll-hint">※表を左右にスクロールできます（左の勘定科目列は固定）</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="ws-table">
+            <colgroup>
+              <col style="width: 16%;" />
+              <col style="width: 9%;" />
+              <col style="width: 9%;" />
+              <col style="width: 11%;" />
+              <col style="width: 11%;" />
+              <col style="width: 11%;" />
+              <col style="width: 11%;" />
+              <col style="width: 11%;" />
+              <col style="width: 11%;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th rowspan="2" class="col-account">勘定科目</th>
+                <th colspan="2" class="col-sep">残高試算表</th>
+                <th colspan="2" class="col-sep">修正記入</th>
+                <th colspan="2" class="col-sep">損益計算書</th>
+                <th colspan="2">貸借対照表</th>
+              </tr>
+              <tr>
+                <th>借方</th>
+                <th class="col-sep">貸方</th>
+                <th>借方</th>
+                <th class="col-sep">貸方</th>
+                <th>借方</th>
+                <th class="col-sep">貸方</th>
+                <th>借方</th>
+                <th>貸方</th>
+              </tr>
+            </thead>
+            <tbody id="ws-table-body"></tbody>
+          </table>
+        </div>
+
+        <details class="memo-details">
+          <summary>計算メモ（採点対象外）</summary>
+          <textarea id="calc-memo" class="memo-textarea" placeholder="仕訳のメモや減価償却・貸倒引当金の計算などを自由にメモできます"></textarea>
+        </details>
+
+        <div class="submit-bar">
+          <button type="button" id="grade-btn" class="btn btn-primary">採点して解説を見る</button>
+          <button type="button" id="reset-btn" class="btn btn-outline">入力をすべてリセット</button>
+        </div>
+      </div>
+
+      <!-- 解答・解説セクション -->
+      <section id="explain-section" class="explain-section hidden">
+        <h3>決算整理仕訳・計算途中式 解説</h3>
+        <div id="explain-list" class="explain-list"></div>
+
+        <div class="submit-bar" style="margin-top: 20px;">
+          <button type="button" id="bottom-next-btn" class="btn btn-primary">次の問題へ進む →</button>
+          <button type="button" id="bottom-list-btn" class="btn btn-outline">問題選択に戻る</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <button type="button" id="fab-adj-btn" class="fab-btn hidden">📄 問題文を見る</button>
+
+  <div id="adj-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="adj-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="adj-modal-title">決算整理事項（確認用）</h3>
+        <button type="button" id="close-modal-btn" class="btn btn-soft btn-sm">閉じる ✕</button>
+      </div>
+      <ol id="modal-adj-list" class="adj-list"></ol>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script src="./js/seisanhyo.js"></script>
+</body>
+</html>

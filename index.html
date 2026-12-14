@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>OZAWA SEMINAR | 簿記3級・経営分析 演習アプリ</title>
+  <link rel="stylesheet" href="./css/common.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="brand-link">
+        <div class="brand-dots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <span class="brand-en">OZAWA SEMINAR</span>
+          <h1 class="brand-title">会計学習支援アプリ</h1>
+        </div>
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-banner">
+      <span class="hero-kicker">OZAWA SEMINAR 2026</span>
+      <h2>日商簿記3級 演習ポータル</h2>
+      <p>
+        スマホ・PCからいつでもCBT形式で反復演習できる学習支援アプリです。
+        仕訳と精算表をそれぞれ選んで演習を始めましょう。
+      </p>
+    </section>
+
+    <!-- 小澤先生 学習メンター -->
+    <section class="mentor-card" id="home-mentor-card" role="button" tabindex="0" aria-label="小澤先生のひとことを切り替える">
+      <div class="mentor-avatar-wrap">
+        <img id="home-mentor-avatar" class="mentor-avatar" alt="小澤先生" />
+      </div>
+      <div class="mentor-body">
+        <div class="mentor-meta">
+          <span class="mentor-name">小澤先生の学習アドバイス</span>
+          <span class="mentor-tap-hint">タップで次のひとこと</span>
+        </div>
+        <p id="home-mentor-speech" class="mentor-speech"></p>
+      </div>
+    </section>
+
+    <div class="section-heading">
+      <span>日商簿記3級 対策メニュー</span>
+    </div>
+    <section class="module-grid">
+      <article class="module-card is-active">
+        <div>
+          <div class="module-top">
+            <span class="badge badge-navy">第1問対策</span>
+            <span class="badge badge-sky">統合待機中</span>
+          </div>
+          <h3>仕訳演習</h3>
+          <p class="module-desc">
+            章（分野）・難易度・問題数を自由に選択し、プルダウン＋金額手入力のCBT形式で仕訳を反復演習できます。
+          </p>
+        </div>
+        <div>
+          <a href="shiwake.html" class="btn btn-outline btn-full">仕訳演習へ進む →</a>
+        </div>
+      </article>
+
+      <article class="module-card is-active">
+        <div>
+          <div class="module-top">
+            <span class="badge badge-navy">第3問対策</span>
+            <span class="badge badge-green">演習可能</span>
+          </div>
+          <h3>精算表演習</h3>
+          <p class="module-desc">
+            一覧から1問ずつ選択し、番号付き空欄マスに金額を手入力して採点（70%以上で合格）。解答時間・過去最高得点も記録されます。
+          </p>
+        </div>
+        <div class="module-stats" id="home-seisanhyo-stats">
+          <span>収録問題：読込中...</span>
+        </div>
+        <div>
+          <a href="seisanhyo.html" class="btn btn-primary btn-full">精算表演習をスタート →</a>
+        </div>
+      </article>
+    </section>
+
+    <div class="section-heading">
+      <span>経営分析 メニュー</span>
+    </div>
+    <section class="module-grid">
+      <article class="module-card is-disabled">
+        <div>
+          <div class="module-top">
+            <span class="badge badge-gray">上場企業4社分析</span>
+            <span class="badge badge-gray">準備中</span>
+          </div>
+          <h3>経営分析 計算演習</h3>
+          <p class="module-desc">
+            上場企業4社の財務諸表を用いて、安全性・収益性・成長性などの財務指標を算出する演習モジュールです。
+          </p>
+        </div>
+        <div>
+          <button type="button" class="btn btn-soft btn-full" disabled>近日公開予定</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="notice-box">
+      <strong>演習のすすめ方：</strong>
+      手元に電卓とメモ用紙を用意して取り組むと、事後テストや本試験と同じ感覚で練習できます。精算表の成績（過去最高得点・前回の得点と解答時間）はお使いの端末に自動で記録されます。
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const progress = window.AppCommon.getSeisanhyoProgress();
+      const passed = Object.values(progress).filter((p) => p && p.bestRate >= window.AppCommon.PASS_RATE).length;
+      try {
+        const res = await fetch("./data/seisanhyo_data.json");
+        if (res.ok) {
+          const arr = await res.json();
+          const stats = document.getElementById("home-seisanhyo-stats");
+          if (stats) {
+            stats.innerHTML = `<span>収録問題：${arr.length}問</span><span>合格済み：${passed} / ${arr.length}問</span>`;
+          }
+        }
+      } catch {}
+
+      const intro = {
+        mood: "default",
+        text: "ようこそ！簿記は「仕訳の型」と「決算整理の流れ」を反復すれば必ず得意になるよ。まずは1問解いてみよう。",
+      };
+      const tips = [
+        { mood: "default", text: "精算表で迷ったら、まず頭の中で決算整理仕訳を書いてから修正記入欄に埋めるのが鉄則だよ。" },
+        { mood: "laugh", text: "毎日少しずつでも続けるのが一番の近道だ。1日1問ペースでも事後テストでは大きな差がつくよ！" },
+        { mood: "default", text: "貸倒引当金は「期末残高×設定率」から「試算表の残高」を引く差額補充法。うっかりミスに注意しよう。" },
+        { mood: "default", text: "前払・未払・前受・未収の経過勘定は、タイムテーブルで月数を数えると一気に整理しやすくなるよ。" },
+        { mood: "laugh", text: "会計の数字が読めるようになると、ニュースや企業の決算書を見るのがぐっと面白くなるよ。" },
+        { mood: "angry", text: "わからないことは恥ではない。解説を読まずにそのままにしておくのがもったいないんだよ！" },
+        { mood: "default", text: "『しーくりくりしー』は、期首商品を仕入に振り替えて、期末商品を繰越商品に戻す処理だね。" },
+      ];
+
+      const cardEl = document.getElementById("home-mentor-card");
+      const avatarEl = document.getElementById("home-mentor-avatar");
+      const speechEl = document.getElementById("home-mentor-speech");
+
+      let deck = [];
+      let deckIdx = 0;
+      let lastText = intro.text;
+
+      function shuffleDeck() {
+        deck = [...tips];
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        if (deck.length > 1 && deck[0].text === lastText) {
+          [deck[0], deck[1]] = [deck[1], deck[0]];
+        }
+        deckIdx = 0;
+      }
+
+      function showMentor(msg) {
+        window.AppCommon.setOzawaAvatar(avatarEl, msg.mood);
+        speechEl.textContent = msg.text;
+        speechEl.classList.remove("mentor-pop");
+        void speechEl.offsetWidth;
+        speechEl.classList.add("mentor-pop");
+        lastText = msg.text;
+      }
+
+      shuffleDeck();
+      showMentor(intro);
+
+      function nextTip() {
+        if (deckIdx >= deck.length) shuffleDeck();
+        showMentor(deck[deckIdx++]);
+      }
+
+      cardEl.addEventListener("click", nextTip);
+      cardEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          nextTip();
+        }
+      });
+    });
+  </script>
+</body>
+</html>
