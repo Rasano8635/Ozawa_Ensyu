@@ -46,6 +46,75 @@
       </div>
     </section>
 
+    <!-- 学習記録・分析データ（事後調査・効果検証用） -->
+    <section class="analytics-card" aria-labelledby="analytics-heading">
+      <div class="analytics-head">
+        <div class="analytics-title-wrap">
+          <span class="badge badge-navy">STUDY LOG</span>
+          <h3 id="analytics-heading">あなたの学習記録（回答数・網羅率）</h3>
+        </div>
+        <div>
+          <button type="button" id="copy-analytics-btn" class="btn btn-soft btn-sm">📋 集計結果をコピー</button>
+          <span id="copy-feedback" class="copy-feedback hidden">コピーしました！</span>
+        </div>
+      </div>
+
+      <div class="analytics-grid">
+        <!-- 仕訳の集計 -->
+        <div class="analytics-box">
+          <div class="analytics-box-head">
+            <span class="analytics-box-title">仕訳演習</span>
+            <span class="badge badge-sky" id="shiwake-total-badge">全300問</span>
+          </div>
+          <div class="analytics-metrics">
+            <div class="metric-tile">
+              <span class="metric-label">延べ回答問題数</span>
+              <span class="metric-value" id="shiwake-attempts-val">0 問</span>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">網羅率（解いた問題）</span>
+              <span class="metric-value" id="shiwake-coverage-rate">0.0%</span>
+              <span class="metric-sub" id="shiwake-coverage-count">0 / 300 問</span>
+            </div>
+          </div>
+          <div class="coverage-bar-track" aria-hidden="true">
+            <div class="coverage-bar-fill" id="shiwake-coverage-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- 精算表の集計 -->
+        <div class="analytics-box">
+          <div class="analytics-box-head">
+            <span class="analytics-box-title">精算表演習</span>
+            <span class="badge badge-green" id="seisan-total-badge">全30問</span>
+          </div>
+          <div class="analytics-metrics">
+            <div class="metric-tile">
+              <span class="metric-label">延べ回答問題数</span>
+              <span class="metric-value" id="seisan-attempts-val">0 問</span>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">網羅率（解いた問題）</span>
+              <span class="metric-value" id="seisan-coverage-rate">0.0%</span>
+              <span class="metric-sub" id="seisan-coverage-count">0 / 30 問</span>
+            </div>
+          </div>
+          <div class="coverage-bar-track" aria-hidden="true">
+            <div class="coverage-bar-fill" id="seisan-coverage-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <details id="shiwake-chapter-details" class="chapter-details hidden">
+        <summary>仕訳の章別回答数を見る</summary>
+        <div id="shiwake-chapter-list" class="chapter-list"></div>
+      </details>
+
+      <p class="analytics-note">
+        ※問題を開いただけではカウントされず、回答送信（採点）を行ったタイミングで1問として記録されます。
+      </p>
+    </section>
+
     <div class="section-heading">
       <span>日商簿記3級 対策メニュー</span>
     </div>
@@ -60,6 +129,10 @@
           <p class="module-desc">
             章（分野）・難易度・問題数を自由に選択し、プルダウン＋金額手入力のCBT形式で仕訳を反復演習できます。
           </p>
+        </div>
+        <div class="module-stats" id="home-shiwake-stats">
+          <span>延べ回答：0問</span>
+          <span>網羅：0 / 300問</span>
         </div>
         <div>
           <a href="shiwake.html" class="btn btn-outline btn-full">仕訳演習へ進む →</a>
@@ -78,7 +151,8 @@
           </p>
         </div>
         <div class="module-stats" id="home-seisanhyo-stats">
-          <span>収録問題：読込中...</span>
+          <span>収録問題：30問</span>
+          <span>合格済み：0 / 30問</span>
         </div>
         <div>
           <a href="seisanhyo.html" class="btn btn-primary btn-full">精算表演習をスタート →</a>
@@ -109,7 +183,7 @@
 
     <section class="notice-box">
       <strong>演習のすすめ方：</strong>
-      手元に電卓とメモ用紙を用意して取り組むと、事後テストや本試験と同じ感覚で練習できます。精算表の成績（過去最高得点・前回の得点と解答時間）はお使いの端末に自動で記録されます。
+      手元に電卓とメモ用紙を用意して取り組むと、事後テストや本試験と同じ感覚で練習できます。回答数・網羅率・過去最高得点はお使いの端末に自動で記録されます。
     </section>
   </main>
 
@@ -120,19 +194,98 @@
   <script src="./js/common.js"></script>
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
-      const progress = window.AppCommon.getSeisanhyoProgress();
-      const passed = Object.values(progress).filter((p) => p && p.bestRate >= window.AppCommon.PASS_RATE).length;
+      let seisanTotal = window.AppCommon.DEFAULT_SEISANHYO_TOTAL;
+      let shiwakeTotal = null;
+
       try {
         const res = await fetch("./data/seisanhyo_data.json");
         if (res.ok) {
           const arr = await res.json();
-          const stats = document.getElementById("home-seisanhyo-stats");
-          if (stats) {
-            stats.innerHTML = `<span>収録問題：${arr.length}問</span><span>合格済み：${passed} / ${arr.length}問</span>`;
+          if (Array.isArray(arr) && arr.length > 0) seisanTotal = arr.length;
+        }
+      } catch {}
+
+      try {
+        const resSh = await fetch("./data/shiwake_data.json");
+        if (resSh.ok) {
+          const arrSh = await resSh.json();
+          if (Array.isArray(arrSh) && arrSh.length > 0) {
+            shiwakeTotal = arrSh.length;
+            window.AppCommon.setShiwakeTotalCount(shiwakeTotal);
           }
         }
       } catch {}
 
+      function renderAnalyticsDashboard() {
+        const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
+        const sh = window.AppCommon.getShiwakeAnalytics(shiwakeTotal);
+
+        // 仕訳カード
+        document.getElementById("shiwake-total-badge").textContent = `全${sh.totalProblems}問`;
+        document.getElementById("shiwake-attempts-val").textContent = `${sh.totalAttempts} 問`;
+        document.getElementById("shiwake-coverage-rate").textContent = `${sh.coverageRate.toFixed(1)}%`;
+        document.getElementById("shiwake-coverage-count").textContent = `${sh.uniqueSolved} / ${sh.totalProblems} 問`;
+        document.getElementById("shiwake-coverage-bar").style.width = `${Math.min(100, sh.coverageRate)}%`;
+
+        // 精算表カード
+        document.getElementById("seisan-total-badge").textContent = `全${se.totalProblems}問`;
+        document.getElementById("seisan-attempts-val").textContent = `${se.totalAttempts} 問`;
+        document.getElementById("seisan-coverage-rate").textContent = `${se.coverageRate.toFixed(1)}%`;
+        document.getElementById("seisan-coverage-count").textContent = `${se.uniqueSolved} / ${se.totalProblems} 問`;
+        document.getElementById("seisan-coverage-bar").style.width = `${Math.min(100, se.coverageRate)}%`;
+
+        // 章別内訳（記録があるときのみ表示）
+        const chDetails = document.getElementById("shiwake-chapter-details");
+        const chList = document.getElementById("shiwake-chapter-list");
+        if (sh.byChapter.length > 0) {
+          chDetails.classList.remove("hidden");
+          chList.innerHTML = sh.byChapter
+            .map(
+              (ch) => `
+                <div class="chapter-chip">
+                  <span>${ch.chapterName}</span>
+                  <strong>延べ${ch.attempts}問（${ch.uniqueSolved}問）</strong>
+                </div>
+              `
+            )
+            .join("");
+        } else {
+          chDetails.classList.add("hidden");
+        }
+
+        // メニューカード下のサマリー
+        const homeShStats = document.getElementById("home-shiwake-stats");
+        if (homeShStats) {
+          homeShStats.innerHTML = `<span>延べ回答：${sh.totalAttempts}問</span><span>網羅：${sh.uniqueSolved} / ${sh.totalProblems}問（${sh.coverageRate.toFixed(1)}%）</span>`;
+        }
+        const homeSeStats = document.getElementById("home-seisanhyo-stats");
+        if (homeSeStats) {
+          homeSeStats.innerHTML = `<span>収録問題：${se.totalProblems}問</span><span>網羅：${se.uniqueSolved} / ${se.totalProblems}問</span><span>合格済み：${se.passedCount}問</span>`;
+        }
+      }
+
+      renderAnalyticsDashboard();
+
+      // 集計テキストのワンタップコピー
+      const copyBtn = document.getElementById("copy-analytics-btn");
+      const copyFeedback = document.getElementById("copy-feedback");
+      copyBtn.addEventListener("click", async () => {
+        const text = window.AppCommon.buildAnalyticsReportText(seisanTotal, shiwakeTotal);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        copyFeedback.classList.remove("hidden");
+        setTimeout(() => copyFeedback.classList.add("hidden"), 2200);
+      });
+
+      // 小澤先生メンター
       const intro = {
         mood: "default",
         text: "ようこそ！簿記は「仕訳の型」と「決算整理の流れ」を反復すれば必ず得意になるよ。まずは1問解いてみよう。",

@@ -29,6 +29,8 @@ const el = {
   quizScreen: document.getElementById("quiz-screen"),
   problemGrid: document.getElementById("problem-grid"),
   totalProblemsCount: document.getElementById("total-problems-count"),
+  totalAttemptsCount: document.getElementById("total-attempts-count"),
+  coverageSummary: document.getElementById("coverage-summary"),
   passedCount: document.getElementById("passed-count"),
   unpassedCount: document.getElementById("unpassed-count"),
   randomAllBtn: document.getElementById("random-all-btn"),
@@ -246,7 +248,10 @@ function renderListScreen() {
     el.problemGrid.appendChild(btn);
   });
 
+  const analytics = window.AppCommon.getSeisanhyoAnalytics(state.problems.length);
   el.totalProblemsCount.textContent = state.problems.length;
+  el.totalAttemptsCount.textContent = analytics.totalAttempts;
+  el.coverageSummary.textContent = `${analytics.uniqueSolved} / ${analytics.totalProblems}問（${analytics.coverageRate.toFixed(1)}%）`;
   el.passedCount.textContent = passed;
   el.unpassedCount.textContent = state.problems.length - passed;
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -581,19 +586,28 @@ function renderExplanations(prob) {
   prob.adjustments.forEach((adj) => {
     const card = document.createElement("div");
     card.className = "explain-card";
+    const subBoxes = [];
+    if (adj.calc_adj && adj.calc_adj.trim()) {
+      subBoxes.push(`
+        <div class="explain-subbox">
+          <span class="explain-sublabel">修正記入の計算（途中式）</span>
+          <p class="explain-subtext">${escapeHtml(adj.calc_adj)}</p>
+        </div>
+      `);
+    }
+    if (adj.calc_wk && adj.calc_wk.trim()) {
+      subBoxes.push(`
+        <div class="explain-subbox">
+          <span class="explain-sublabel">精算表（P/L・B/S）の計算解説</span>
+          <p class="explain-subtext">${escapeHtml(adj.calc_wk)}</p>
+        </div>
+      `);
+    }
+    const gridHtml = subBoxes.length > 0 ? `<div class="explain-grid">${subBoxes.join("")}</div>` : "";
     card.innerHTML = `
       <p class="explain-q">(${adj.no}) ${escapeHtml(adj.question)}</p>
       <div class="explain-journal">${escapeHtml(adj.journal || "（仕訳データなし）")}</div>
-      <div class="explain-grid">
-        <div class="explain-subbox">
-          <span class="explain-sublabel">修正記入の計算（途中式）</span>
-          <p class="explain-subtext">${escapeHtml(adj.calc_adj || "—")}</p>
-        </div>
-        <div class="explain-subbox">
-          <span class="explain-sublabel">精算表（P/L・B/S）の計算解説</span>
-          <p class="explain-subtext">${escapeHtml(adj.calc_wk || "—")}</p>
-        </div>
-      </div>
+      ${gridHtml}
     `;
     el.explainList.appendChild(card);
   });

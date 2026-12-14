@@ -1,13 +1,19 @@
 /**
- * OZAWA SEMINAR 学習支援アプリ 共通処理 (v4)
- * - 学習成績（過去最高得点・その時の時間／前回の得点・前回かかった時間・70%合格判定）
+ * OZAWA SEMINAR 学習支援アプリ 共通処理 (v6)
+ * - 精算表・仕訳それぞれの学習計測（延べ回答問題数・ユニーク網羅数・網羅率）
+ *   ※問題表示のみではカウントせず、回答送信（採点）時に＋1カウント
+ * - 学習成績（過去最高得点＋その時の時間／前回の得点＋前回時間・70%合格判定）
  * - ○○分○○秒タイマー表記フォーマッタ
  * - IME安全・カーソル位置維持の自動カンマ整形＆文字数自動スケール
  * - 小澤先生メンター（100%=笑顔 / 70%以上=普通の顔 / 70%未満=怒り顔）
  */
 
-const SEISANHYO_PROGRESS_KEY = "ozawa_seminar_seisanhyo_v1";
+// 本番30問移行に伴い新キーを使用（仮データ2問時代のテスト記録と混ざるのを防止）
+const SEISANHYO_PROGRESS_KEY = "ozawa_seminar_seisanhyo_prod_v1";
+const SHIWAKE_ANALYTICS_KEY = "ozawa_seminar_shiwake_analytics_v1";
 const PASS_RATE = 70;
+const DEFAULT_SEISANHYO_TOTAL = 30;
+const DEFAULT_SHIWAKE_TOTAL = 300;
 
 const OZAWA_IMG_PATHS = {
   default: "./picture/ozawasensei/ozawa_default.png",
@@ -34,12 +40,16 @@ function buildMissingImagePlaceholder(mood) {
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
+function calcRate1(numerator, denominator) {
+  if (!denominator || denominator <= 0) return 0;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
 window.AppCommon = {
   PASS_RATE,
+  DEFAULT_SEISANHYO_TOTAL,
+  DEFAULT_SHIWAKE_TOTAL,
 
-  /**
-   * 秒数を「○○分○○秒」表記にフォーマット（例: 03分08秒）
-   */
   formatDuration(totalSeconds) {
     if (totalSeconds === null || totalSeconds === undefined || Number.isNaN(Number(totalSeconds))) {
       return "--分--秒";
@@ -50,6 +60,9 @@ window.AppCommon = {
     return `${String(m).padStart(2, "0")}分${String(s).padStart(2, "0")}秒`;
   },
 
+  /* =========================================================
+     精算表の記録・分析データ（回答送信＝採点時に＋1カウント）
+     ========================================================= */
   getSeisanhyoProgress() {
     try {
       return JSON.parse(localStorage.getItem(SEISANHYO_PROGRESS_KEY) || "{}");
@@ -81,7 +94,6 @@ window.AppCommon = {
         bestRate = prev.bestRate;
         bestTimeSec = prev.bestTimeSec ?? null;
       } else if (exactTie) {
-        // 同点ならより短いタイムを最高記録として保持
         if (prev.bestTimeSec !== null && prev.bestTimeSec !== undefined && prev.bestTimeSec < elapsedSec) {
           bestTimeSec = prev.bestTimeSec;
         }
@@ -110,6 +122,145 @@ window.AppCommon = {
     return progress[problemId];
   },
 
+  getSeisanhyoAnalytics(totalProblems = DEFAULT_SEISANHYO_TOTAL) {
+    const progress = this.getSeisanhyoProgress();
+    const entries = Object.values(progress);
+    const totalAttempts = entries.reduce((acc, rec) => acc + (Number(rec.attempts) || 0), 0);
+    const uniqueSolved = entries.filter((rec) => (Number(rec.attempts) || 0) > 0).length;
+    const passedCount = entries.filter((rec) => rec && rec.bestRate >= PASS_RATE).length;
+    const denom = totalProblems > 0 ? totalProblems : DEFAULT_SEISANHYO_TOTAL;
+    return {
+      totalAttempts,
+      uniqueSolved,
+      totalProblems: denom,
+      coverageRate: calcRate1(uniqueSolved, denom),
+      passedCount,
+    };
+  },
+
+  /* =========================================================
+     仕訳の記録・分析データ（回答送信時に＋1カウント）
+     ※仕訳モジュール統合時に recordShiwakeAnswer() を呼ぶだけで自動連携
+     ========================================================= */
+  _getRawShiwakeStore() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SHIWAKE_ANALYTICS_KEY) || "null");
+      if (parsed && typeof parsed === "object") {
+        return {
+          totalAttempts: Number(parsed.totalAttempts) || 0,
+          totalProblems: Number(parsed.totalProblems) || DEFAULT_SHIWAKE_TOTAL,
+          solvedProblems: parsed.solvedProblems && typeof parsed.solvedProblems === "object" ? parsed.solvedProblems : {},
+          chapters: parsed.chapters && typeof parsed.chapters === "object" ? parsed.chapters : {},
+        };
+      }
+    } catch {}
+    return {
+      totalAttempts: 0,
+      totalProblems: DEFAULT_SHIWAKE_TOTAL,
+      solvedProblems: {},
+      chapters: {},
+    };
+  },
+
+  _saveRawShiwakeStore(store) {
+    try {
+      localStorage.setItem(SHIWAKE_ANALYTICS_KEY, JSON.stringify(store));
+    } catch {}
+  },
+
+  setShiwakeTotalCount(totalCount) {
+    const n = Number(totalCount);
+    if (!n || n <= 0) return;
+    const store = this._getRawShiwakeStore();
+    store.totalProblems = n;
+    this._saveRawShiwakeStore(store);
+  },
+
+  /**
+   * 仕訳問題で「回答送信」したタイミングで1回呼び出す（表示のみ・スキップでは呼ばない）
+   * @param {string} problemId - 問題ID（例: "CH04_001"）
+   * @param {number|string} [chapterNo] - 章番号（例: 4）
+   * @param {string} [chapterName] - 章名称（例: "第4章 商品売買"）
+   * @param {boolean} [isCorrect] - 正誤
+   */
+  recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false) {
+    if (!problemId) return;
+    const store = this._getRawShiwakeStore();
+    store.totalAttempts += 1;
+
+    const pid = String(problemId);
+    const prev = store.solvedProblems[pid] || { attempts: 0, correct: 0 };
+    prev.attempts += 1;
+    if (isCorrect) prev.correct += 1;
+    if (chapterNo !== "" && chapterNo !== null && chapterNo !== undefined) {
+      prev.chapterNo = String(chapterNo);
+    }
+    store.solvedProblems[pid] = prev;
+
+    if (chapterNo !== "" && chapterNo !== null && chapterNo !== undefined) {
+      const cKey = String(chapterNo);
+      const ch = store.chapters[cKey] || {
+        chapterNo: cKey,
+        chapterName: chapterName || `第${cKey}章`,
+        attempts: 0,
+        uniqueIds: [],
+      };
+      if (chapterName) ch.chapterName = chapterName;
+      ch.attempts += 1;
+      if (!ch.uniqueIds.includes(pid)) ch.uniqueIds.push(pid);
+      store.chapters[cKey] = ch;
+    }
+
+    this._saveRawShiwakeStore(store);
+  },
+
+  getShiwakeAnalytics(overrideTotal = null) {
+    const store = this._getRawShiwakeStore();
+    const totalProblems = overrideTotal && overrideTotal > 0 ? overrideTotal : store.totalProblems || DEFAULT_SHIWAKE_TOTAL;
+    const uniqueSolved = Object.keys(store.solvedProblems).length;
+    const byChapter = Object.values(store.chapters)
+      .map((ch) => ({
+        chapterNo: ch.chapterNo,
+        chapterName: ch.chapterName,
+        attempts: Number(ch.attempts) || 0,
+        uniqueSolved: Array.isArray(ch.uniqueIds) ? ch.uniqueIds.length : 0,
+      }))
+      .sort((a, b) => Number(a.chapterNo) - Number(b.chapterNo));
+
+    return {
+      totalAttempts: store.totalAttempts,
+      uniqueSolved,
+      totalProblems,
+      coverageRate: calcRate1(uniqueSolved, totalProblems),
+      byChapter,
+    };
+  },
+
+  buildAnalyticsReportText(seisanTotal = DEFAULT_SEISANHYO_TOTAL, shiwakeTotal = null) {
+    const sh = this.getShiwakeAnalytics(shiwakeTotal);
+    const se = this.getSeisanhyoAnalytics(seisanTotal);
+    const lines = [
+      "【簿記3級演習アプリ 学習記録】",
+      `■ 仕訳演習`,
+      `・延べ回答問題数：${sh.totalAttempts}問`,
+      `・網羅問題数（網羅率）：${sh.uniqueSolved} / ${sh.totalProblems}問（${sh.coverageRate.toFixed(1)}%）`,
+      `■ 精算表演習`,
+      `・延べ回答問題数：${se.totalAttempts}問`,
+      `・網羅問題数（網羅率）：${se.uniqueSolved} / ${se.totalProblems}問（${se.coverageRate.toFixed(1)}%）`,
+      `・合格済み（70%以上）：${se.passedCount} / ${se.totalProblems}問`,
+    ];
+    if (sh.byChapter.length > 0) {
+      lines.push("■ 仕訳 章別内訳（延べ／網羅）");
+      sh.byChapter.forEach((ch) => {
+        lines.push(`・${ch.chapterName}：延べ${ch.attempts}問（網羅${ch.uniqueSolved}問）`);
+      });
+    }
+    return lines.join("\n");
+  },
+
+  /* =========================================================
+     表示・金額整形・小澤先生メンターユーティリティ
+     ========================================================= */
   formatScoreLabel(score, total, rate) {
     return `${score}/${total}点(${rate}%)`;
   },

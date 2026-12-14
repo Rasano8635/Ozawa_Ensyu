@@ -407,7 +407,8 @@
 }
 
 .adj-list li {
-  line-height: 1.55;
+  line-height: 1.58;
+  white-space: pre-wrap;
 }
 
 /* Worksheet Table Card */
@@ -769,6 +770,7 @@
   font-size: 0.94rem;
   color: var(--navy);
   margin: 0 0 10px;
+  white-space: pre-wrap;
 }
 
 .explain-journal {
