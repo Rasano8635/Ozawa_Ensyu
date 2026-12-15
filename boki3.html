@@ -102,13 +102,15 @@
           if (Array.isArray(arr) && arr.length) seisanTotal = arr.length;
         }
       } catch {}
-      try {
-        const resSh = await fetch("./data/shiwake_data.json");
-        if (resSh.ok) {
-          const arrSh = await resSh.json();
-          if (Array.isArray(arrSh) && arrSh.length) shiwakeTotal = arrSh.length;
-        }
-      } catch {}
+      if (window.AppCommon.ENABLE_SHIWAKE_DATA_FETCH) {
+        try {
+          const resSh = await fetch("./data/shiwake_data.json");
+          if (resSh.ok) {
+            const arrSh = await resSh.json();
+            if (Array.isArray(arrSh) && arrSh.length) shiwakeTotal = arrSh.length;
+          }
+        } catch {}
+      }
 
       function renderBokiStats() {
         const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
@@ -121,6 +123,7 @@
       }
       renderBokiStats();
       window.addEventListener("pageshow", () => renderBokiStats());
+      window.addEventListener("storage", () => renderBokiStats());
     });
   </script>
 </body>

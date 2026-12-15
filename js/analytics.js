@@ -72,19 +72,30 @@ function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") 
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // iOS Safari / Firefox でダウンロード開始前に無効化されないよう遅延解放
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(text);
-  } catch {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
     const ta = document.createElement("textarea");
     ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
+    const ok = document.execCommand("copy");
     ta.remove();
+    return Boolean(ok);
+  } catch {
+    return false;
   }
 }
 
@@ -451,58 +462,73 @@ el.subSeisanBtn.addEventListener("click", () => setBokiSubTab("seisanhyo"));
 el.subShiwakeBtn.addEventListener("click", () => setBokiSubTab("shiwake"));
 
 el.copyReportBtn.addEventListener("click", async () => {
-  await copyText(window.AppCommon.buildAnalyticsReportText(state.counts));
-  el.exportFeedback.textContent = "✅ 集計サマリーをコピーしました！";
-  el.exportFeedback.classList.remove("hidden");
+  const ok = await copyText(window.AppCommon.buildAnalyticsReportText(state.counts));
+  el.exportFeedback.classList.remove("hidden", "is-err");
+  if (ok) {
+    el.exportFeedback.textContent = "✅ 集計サマリーをコピーしました！";
+  } else {
+    el.exportFeedback.classList.add("is-err");
+    el.exportFeedback.textContent = "コピーに失敗しました。ブラウザの権限設定をご確認ください。";
+  }
   setTimeout(() => el.exportFeedback.classList.add("hidden"), 2500);
 });
 
 el.downloadRawCsvBtn.addEventListener("click", () => {
   const csv = window.AppCommon.buildDetailedLogsCsv();
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = window.AppCommon.getJstDateStamp();
   downloadTextFile(`ozawa_study_logs_${stamp}.csv`, csv, "text/csv;charset=utf-8");
 });
 
 el.downloadGrowthCsvBtn.addEventListener("click", () => {
   const csv = window.AppCommon.buildGrowthSummaryCsv(state.counts);
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = window.AppCommon.getJstDateStamp();
   downloadTextFile(`ozawa_growth_summary_${stamp}.csv`, csv, "text/csv;charset=utf-8");
 });
 
-/* ---------- PC <-> Phone Sync Handlers ---------- */
+/* ---------- PC <-> Phone Sync Handlers (gzipコンパクトV2対応) ---------- */
 el.copySyncCodeBtn.addEventListener("click", async () => {
-  const code = window.AppCommon.exportSyncCode();
-  await copyText(code);
+  const code = await window.AppCommon.exportSyncCode();
+  const ok = await copyText(code);
   el.syncExportMsg.classList.remove("hidden", "is-err");
-  el.syncExportMsg.textContent = "✅ 同期コードをコピーしました！LINEやSlackの自分メモに貼り、もう一方の端末で読み込んでください。";
+  if (ok) {
+    el.syncExportMsg.textContent = "✅ 同期コードをコピーしました！LINEやSlackの自分メモに貼り、もう一方の端末で読み込んでください。";
+  } else {
+    el.syncExportMsg.classList.add("is-err");
+    el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
+  }
 });
 
 el.copySyncUrlBtn.addEventListener("click", async () => {
-  const code = window.AppCommon.exportSyncCode();
+  const code = await window.AppCommon.exportSyncCode();
   const baseUrl = window.location.href.split("#")[0].split("?")[0];
   const syncUrl = `${baseUrl}#sync=${encodeURIComponent(code)}`;
   if (syncUrl.length > 7500) {
     el.syncExportMsg.classList.remove("hidden");
     el.syncExportMsg.classList.add("is-err");
-    el.syncExportMsg.textContent = "記録件数が多いためURL長の上限を超えました。「同期コードをコピー」または「バックアップファイル保存」を使ってください。";
+    el.syncExportMsg.textContent = "記録件数が非常に多いためURL長の上限を超えました。「同期コードをコピー」または「JSONファイル保存」を使ってください。";
     return;
   }
-  await copyText(syncUrl);
+  const ok = await copyText(syncUrl);
   el.syncExportMsg.classList.remove("hidden", "is-err");
-  el.syncExportMsg.textContent = "✅ 同期用URLをコピーしました！もう一方の端末のブラウザで開くと自動で統合できます。";
+  if (ok) {
+    el.syncExportMsg.textContent = "✅ 同期用URL（圧縮済み）をコピーしました！もう一方の端末のブラウザで開くと自動で統合できます。";
+  } else {
+    el.syncExportMsg.classList.add("is-err");
+    el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
+  }
 });
 
 el.downloadBackupBtn.addEventListener("click", () => {
   const json = JSON.stringify(window.AppCommon.exportSyncPayload(), null, 2);
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = window.AppCommon.getJstDateStamp();
   downloadTextFile(`ozawa_sync_backup_${stamp}.json`, json, "application/json;charset=utf-8");
   el.syncExportMsg.classList.remove("hidden", "is-err");
   el.syncExportMsg.textContent = "✅ バックアップファイル（.json）を保存しました。";
 });
 
-el.importSyncCodeBtn.addEventListener("click", () => {
+el.importSyncCodeBtn.addEventListener("click", async () => {
   try {
-    const res = window.AppCommon.importAndMergeSyncData(el.syncImportTextarea.value);
+    const res = await window.AppCommon.importAndMergeSyncData(el.syncImportTextarea.value);
     el.syncImportTextarea.value = "";
     el.syncImportMsg.classList.remove("hidden", "is-err");
     el.syncImportMsg.textContent = `✅ 同期完了！新たに ${res.addedLogs}件の学習ログを統合しました（合計 ${res.totalLogs}件）。`;
@@ -518,9 +544,9 @@ el.importBackupFile.addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
-      const res = window.AppCommon.importAndMergeSyncData(String(reader.result || ""));
+      const res = await window.AppCommon.importAndMergeSyncData(String(reader.result || ""));
       el.syncImportMsg.classList.remove("hidden", "is-err");
       el.syncImportMsg.textContent = `✅ ファイルから同期完了！新たに ${res.addedLogs}件を統合しました（合計 ${res.totalLogs}件）。`;
       renderAll();
@@ -534,33 +560,44 @@ el.importBackupFile.addEventListener("change", (e) => {
   reader.readAsText(file);
 });
 
-function checkHashSyncImport() {
+async function checkHashSyncImport() {
   const hash = window.location.hash || "";
-  if (!hash.startsWith("#sync=")) return;
+  if (!hash.startsWith("#sync=")) return false;
   history.replaceState(null, "", window.location.pathname + window.location.search);
   let code = "";
   try {
     code = decodeURIComponent(hash.slice("#sync=".length));
   } catch {
     alert("同期用URLが途中で切れているため読み込めませんでした。「同期コードをコピー」または「JSONファイル保存」をお試しください。");
-    return;
+    return false;
   }
   const ok = confirm("別の端末から共有された学習記録を、この端末の記録と統合（マージ）しますか？\n（※現在の端末の記録は消えず、両方の履歴が合算されます）");
-  if (!ok) return;
+  if (!ok) return false;
   try {
-    const res = window.AppCommon.importAndMergeSyncData(code);
+    const res = await window.AppCommon.importAndMergeSyncData(code);
     alert(`同期が完了しました！\n新しく ${res.addedLogs} 件の記録を統合しました（合計 ${res.totalLogs} 件）。`);
+    return true;
   } catch (err) {
     alert(`同期に失敗しました：${err.message}`);
+    return false;
   }
 }
+
+window.addEventListener("hashchange", async () => {
+  const imported = await checkHashSyncImport();
+  if (imported) renderAll();
+});
 
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) renderAll();
 });
 
+window.addEventListener("storage", () => {
+  renderAll();
+});
+
 async function init() {
-  checkHashSyncImport();
+  await checkHashSyncImport();
   try {
     const [rSe, rKe] = await Promise.all([
       fetch("./data/seisanhyo_data.json").catch(() => null),
@@ -576,16 +613,18 @@ async function init() {
       if (kd.templates) state.counts.keieiTemplates = kd.templates.length;
     }
   } catch {}
-  try {
-    const rSh = await fetch("./data/shiwake_data.json");
-    if (rSh.ok) {
-      const arrSh = await rSh.json();
-      if (Array.isArray(arrSh) && arrSh.length) {
-        state.counts.shiwakeTotal = arrSh.length;
-        window.AppCommon.setShiwakeTotalCount(arrSh.length);
+  if (window.AppCommon.ENABLE_SHIWAKE_DATA_FETCH) {
+    try {
+      const rSh = await fetch("./data/shiwake_data.json");
+      if (rSh.ok) {
+        const arrSh = await rSh.json();
+        if (Array.isArray(arrSh) && arrSh.length) {
+          state.counts.shiwakeTotal = arrSh.length;
+          window.AppCommon.setShiwakeTotalCount(arrSh.length);
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   renderAll();
 }

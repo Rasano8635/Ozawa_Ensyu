@@ -359,4 +359,8 @@
   .table-scroll-note {
     display: block;
   }
+  /* iOS Safariの入力時自動ズームを防ぐ */
+  .sync-textarea {
+    font-size: 16px;
+  }
 }

@@ -139,9 +139,9 @@ function initTimers() {
         state.reviewSec = sec;
         renderTimerUI();
       },
-      onAutosave: (sec) => {
+      onAutosave: (sec, isRollback) => {
         if (state.currentLogId) {
-          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec);
+          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec, Boolean(isRollback));
         }
       },
       autosaveSec: 5,
@@ -168,10 +168,10 @@ function renderTimerUI() {
     el.quizTimerPill.classList.remove("is-reviewing");
     if (state.answered) {
       el.quizTimerPill.textContent =
-        `⏸ 計測停止中（操作で再開） 解答 ${window.AppCommon.formatDuration(state.solveSec)} ＋ 確認 ${window.AppCommon.formatDuration(state.reviewSec)}`;
+        `⏸ 停止中 解答${window.AppCommon.formatDuration(state.solveSec)}＋確認${window.AppCommon.formatDuration(state.reviewSec)}`;
     } else {
       el.quizTimerPill.textContent =
-        `⏸ 計測停止中（操作で再開） ${window.AppCommon.formatDuration(state.solveSec)}`;
+        `⏸ 停止中 ${window.AppCommon.formatDuration(state.solveSec)}`;
     }
     return;
   }
@@ -217,7 +217,11 @@ function isSolvingNow() {
 
 function confirmLeaveWhileSolving() {
   if (!isSolvingNow()) return true;
-  return confirm("解答中ですが、戻ってもよろしいですか？\n（現在の問題の入力内容と経過時間は破棄されます）");
+  const ok = confirm("解答中ですが、戻ってもよろしいですか？\n（現在の問題の入力内容と経過時間は破棄されます）");
+  if (!ok && state.solveTimer) {
+    state.solveTimer.markActive();
+  }
+  return ok;
 }
 
 function showScreen(phase) {
@@ -228,7 +232,7 @@ function showScreen(phase) {
   el.summaryScreen.classList.toggle("hidden", phase !== "summary");
   el.headerBackSetupBtn.classList.toggle("hidden", phase === "setup");
   if (phase !== "quiz") el.idlePauseBanner.classList.add("hidden");
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo(0, 0);
 }
 
 /* ---------- Setup Screen Rendering ---------- */
@@ -366,10 +370,17 @@ function getMatchingTemplatesForRandom() {
   return state.templates.filter((t) => state.randomChapters.has(t.chapter_no));
 }
 
+function parseStrictPositiveInt(raw) {
+  const s = String(raw || "").trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
 function updateRandomAvailability() {
   const matched = getMatchingTemplatesForRandom();
   const avail = matched.length;
-  const req = parseInt(el.randomCountInput.value, 10) || 0;
+  const req = parseStrictPositiveInt(el.randomCountInput.value);
 
   el.randomAvailableBox.textContent =
     avail > 0
@@ -382,8 +393,8 @@ function updateRandomAvailability() {
     return;
   }
 
-  if (req <= 0) {
-    el.randomWarnText.textContent = "出題数は1以上の整数を入力してください。";
+  if (req === null) {
+    el.randomWarnText.textContent = "出題数は1以上の半角整数を入力してください。";
     el.randomUseMaxBtn.classList.add("hidden");
     el.randomWarnBox.classList.remove("hidden");
     el.startRandomBtn.disabled = true;
@@ -404,7 +415,17 @@ function updateRandomAvailability() {
 }
 
 /* ---------- Prepare Turn ---------- */
-function prepareTurnFromQids(qids, config) {
+function pickCompany(pool, excludeCompanyId = null) {
+  if (excludeCompanyId && pool.length > 1) {
+    const filtered = pool.filter((c) => c.id !== excludeCompanyId);
+    if (filtered.length > 0) {
+      return filtered[Math.floor(Math.random() * filtered.length)];
+    }
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function prepareTurnFromQids(qids, config, excludeCompanyId = null) {
   if (!qids || !qids.length) return;
   const eligibleCompanies = state.companies.filter((comp) =>
     qids.every((qid) => state.questionMap.has(`${comp.id}_${qid}`))
@@ -413,15 +434,17 @@ function prepareTurnFromQids(qids, config) {
     alert("選択された問題の組み合わせに対応する企業データが見つかりませんでした。");
     return;
   }
-  const chosenCompany = eligibleCompanies[Math.floor(Math.random() * eligibleCompanies.length)];
+  const chosenCompany = pickCompany(eligibleCompanies, excludeCompanyId);
   const queue = qids.map((qid) => state.questionMap.get(`${chosenCompany.id}_${qid}`));
   openPrepScreen(chosenCompany, queue, config);
 }
 
-function prepareTurnRandom(countOverride = null) {
+function prepareTurnRandom(countOverride = null, excludeCompanyId = null) {
   const chapters = Array.from(state.randomChapters);
   if (!chapters.length) return;
-  const reqCount = countOverride || parseInt(el.randomCountInput.value, 10) || 1;
+  const parsed = parseStrictPositiveInt(el.randomCountInput.value);
+  const reqCount = countOverride || parsed;
+  if (!reqCount) return;
 
   const candidatesWithEnough = state.companies.filter((comp) => {
     const cnt = state.questions.filter(
@@ -442,7 +465,7 @@ function prepareTurnRandom(countOverride = null) {
     return;
   }
 
-  const chosenCompany = poolCompanies[Math.floor(Math.random() * poolCompanies.length)];
+  const chosenCompany = pickCompany(poolCompanies, excludeCompanyId);
   const companyQuestions = state.questions.filter(
     (q) => q.company_id === chosenCompany.id && state.randomChapters.has(q.chapter_no)
   );
@@ -538,7 +561,7 @@ function submitCurrentAnswer() {
   state.currentLogId = logId;
 
   const unitSuffix = q.unit ? ` ${q.unit}` : "";
-  el.revealUserVal.textContent = rawVal !== "" ? `${rawVal}${unitSuffix}` : "（未入力）";
+  el.revealUserVal.textContent = rawVal !== "" ? `${window.AppCommon.formatDecimalDisplay(rawVal)}${unitSuffix}` : "（未入力）";
   el.revealModelVal.textContent = `${window.AppCommon.formatNumber(q.answer)}${unitSuffix}`;
   el.revealFormulaText.textContent = q.formula || "（途中式データなし）";
 
@@ -547,20 +570,22 @@ function submitCurrentAnswer() {
     ? "✅ 解答・途中式を確認し終わった（演習を終了）"
     : `✅ 解答・途中式を確認し終わった → 次の問題へ（${state.turnIdx + 2} / ${state.turnQueue.length}問目）`;
 
+  el.confirmReviewBtn.disabled = false;
   el.revealCard.classList.remove("hidden");
   startReviewPhaseTimer();
   el.revealCard.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function confirmReviewAndProceed() {
-  if (!state.answered) return;
-  state.answered = false;
+  if (!state.answered || el.confirmReviewBtn.disabled) return;
+  el.confirmReviewBtn.disabled = true;
   const q = state.turnQueue[state.turnIdx];
   const userAns = el.quizAnswerInput.value;
 
   if (state.reviewTimer) {
     state.reviewSec = state.reviewTimer.stop();
   }
+  state.answered = false;
 
   if (state.currentLogId) {
     window.AppCommon.finishStudyReview(state.currentLogId, state.reviewSec);
@@ -606,7 +631,7 @@ function openSummaryScreen() {
   el.summaryLogList.innerHTML = state.turnRecords
     .map((r, i) => {
       const unitSuf = r.unit ? ` ${r.unit}` : "";
-      const uStr = r.userAnswer ? `${escapeHtml(r.userAnswer)}${escapeHtml(unitSuf)}` : "未入力";
+      const uStr = r.userAnswer ? `${escapeHtml(window.AppCommon.formatDecimalDisplay(r.userAnswer))}${escapeHtml(unitSuf)}` : "未入力";
       const mStr = `${window.AppCommon.formatNumber(r.modelAnswer)}${escapeHtml(unitSuf)}`;
       return `
         <div class="summary-log-item">
@@ -720,11 +745,13 @@ el.summaryRetrySameBtn.addEventListener("click", () => {
     returnToSetup();
     return;
   }
+  const prevCompId = state.turnCompany ? state.turnCompany.id : null;
   if (state.lastConfig.type === "list") {
-    prepareTurnFromQids(state.lastConfig.qids, state.lastConfig);
+    prepareTurnFromQids(state.lastConfig.qids, state.lastConfig, prevCompId);
   } else {
     state.randomChapters = new Set(state.lastConfig.chapters);
-    prepareTurnRandom(state.lastConfig.count);
+    renderRandomChapterGrid();
+    prepareTurnRandom(state.lastConfig.count, prevCompId);
   }
 });
 el.summaryBackSetupBtn.addEventListener("click", returnToSetup);
@@ -753,7 +780,9 @@ window.addEventListener("pagehide", () => {
 });
 
 window.addEventListener("beforeunload", (e) => {
-  finalizeCurrentReviewIfPending();
+  if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewTimer) {
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+  }
   if (isSolvingNow() && !state.bypassUnloadWarning) {
     e.preventDefault();
     e.returnValue = "";
@@ -786,5 +815,19 @@ async function init() {
     console.error(err);
   }
 }
+
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && state.phase === "setup" && state.templates.length > 0) {
+    refreshSetupHeaderStats();
+    renderTemplateList();
+  }
+});
+
+window.addEventListener("storage", () => {
+  if (state.phase === "setup" && state.templates.length > 0) {
+    refreshSetupHeaderStats();
+    renderTemplateList();
+  }
+});
 
 init();

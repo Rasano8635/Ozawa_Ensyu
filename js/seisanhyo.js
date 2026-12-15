@@ -97,10 +97,10 @@ function renderTimerUI() {
     el.quizTimerPill.classList.remove("is-reviewing", "is-stopped");
     if (isReviewPhase) {
       el.quizTimerPill.textContent =
-        `⏸ 計測停止中（操作で再開） 解答 ${window.AppCommon.formatDuration(state.elapsedSec)} ＋ 確認 ${window.AppCommon.formatDuration(state.reviewSec)}`;
+        `⏸ 停止中 解答${window.AppCommon.formatDuration(state.elapsedSec)}＋確認${window.AppCommon.formatDuration(state.reviewSec)}`;
     } else {
       el.quizTimerPill.textContent =
-        `⏸ 計測停止中（操作で再開） ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+        `⏸ 停止中 ${window.AppCommon.formatDuration(state.elapsedSec)}`;
     }
     return;
   }
@@ -147,9 +147,9 @@ function initTimers() {
         state.reviewSec = sec;
         renderTimerUI();
       },
-      onAutosave: (sec) => {
+      onAutosave: (sec, isRollback) => {
         if (state.currentLogId && !state.reviewCompleted) {
-          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec);
+          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec, Boolean(isRollback));
         }
       },
       autosaveSec: 5,
@@ -203,7 +203,11 @@ function isSolvingNow() {
 
 function confirmLeaveWhileSolving() {
   if (!isSolvingNow()) return true;
-  return confirm("解答中ですが、戻ってもよろしいですか？\n（入力した内容と経過時間は破棄されます）");
+  const ok = confirm("解答中ですが、戻ってもよろしいですか？\n（入力した内容と経過時間は破棄されます）");
+  if (!ok && state.solveTimer) {
+    state.solveTimer.markActive();
+  }
+  return ok;
 }
 
 function navigateToUrl(url, e) {
@@ -228,21 +232,22 @@ function buildBlankMap(problem) {
   problem.rows.forEach((row, rIdx) => {
     const hasAdj = row.adj_dr !== 0 || row.adj_cr !== 0 || row.rtype === "extra";
     if (!hasAdj) return;
+    const sectionOrder = row.rtype === "extra" ? 1 : 0;
     COLS.forEach((colKey) => {
       if (row[colKey] !== 0) {
-        selected.push({ key: `${rIdx}:${colKey}`, rIdx, colKey, expected: row[colKey] });
+        selected.push({ key: `${rIdx}:${colKey}`, sectionOrder, rIdx, colKey, expected: row[colKey] });
       }
     });
   });
 
   ["pl_dr", "pl_cr", "bs_dr", "bs_cr"].forEach((colKey) => {
     if (problem.net_income[colKey] !== 0) {
-      selected.push({ key: `ni:${colKey}`, rIdx: 9999, colKey, expected: problem.net_income[colKey] });
+      selected.push({ key: `ni:${colKey}`, sectionOrder: 2, rIdx: 9999, colKey, expected: problem.net_income[colKey] });
     }
   });
 
   const colOrder = { adj_dr: 1, adj_cr: 2, pl_dr: 3, pl_cr: 4, bs_dr: 5, bs_cr: 6 };
-  selected.sort((a, b) => a.rIdx - b.rIdx || colOrder[a.colKey] - colOrder[b.colKey]);
+  selected.sort((a, b) => a.sectionOrder - b.sectionOrder || a.rIdx - b.rIdx || colOrder[a.colKey] - colOrder[b.colKey]);
 
   const map = new Map();
   selected.forEach((item, idx) => {
@@ -335,7 +340,7 @@ function renderListScreen() {
   el.validEquivSummary.textContent = `${analytics.validJournalEquiv}（有効 ${analytics.validCount}回）`;
   el.passedCount.textContent = passed;
   el.unpassedCount.textContent = state.problems.length - passed;
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo(0, 0);
 }
 
 /* ---------- Exercise Screen ---------- */
@@ -390,7 +395,7 @@ function startProblem(index) {
   renderWorksheetTable(prob);
   updateFilledProgress();
   startSolvePhase();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo(0, 0);
 }
 
 function createInputCellHtml(mapKey, blank, ariaLabel) {
@@ -585,10 +590,10 @@ function gradeCurrentProblem() {
   }
 
   // Stop solve timer and lock active solving seconds
+  state.graded = true;
   if (state.solveTimer) {
     state.elapsedSec = state.solveTimer.stop();
   }
-  state.graded = true;
   const prob = state.currentProblem;
   const allFieldsFilled = unfilled === 0;
   let correctCount = 0;
@@ -776,8 +781,8 @@ window.addEventListener("pagehide", () => {
 });
 
 window.addEventListener("beforeunload", (e) => {
-  if (state.graded && !state.reviewCompleted) {
-    finalizeReview(false);
+  if (state.graded && !state.reviewCompleted && state.currentLogId && state.reviewTimer) {
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
   }
   if (isSolvingNow() && !state.bypassUnloadWarning) {
     e.preventDefault();
@@ -829,5 +834,17 @@ async function init() {
     console.error(err);
   }
 }
+
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && !state.inQuiz && state.problems.length > 0) {
+    renderListScreen();
+  }
+});
+
+window.addEventListener("storage", () => {
+  if (!state.inQuiz && state.problems.length > 0) {
+    renderListScreen();
+  }
+});
 
 init();

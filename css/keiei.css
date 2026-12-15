@@ -89,9 +89,10 @@
 /* Selection Action Bar (Multi-select list mode) */
 .selection-bar {
   position: sticky;
-  top: var(--header-h);
+  top: var(--sticky-top, 62px);
   z-index: 30;
   background: rgba(235, 245, 253, 0.96);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1.5px solid var(--border-strong);
   border-radius: 12px;
@@ -343,9 +344,10 @@
 /* Exercise Sticky Bar */
 .keiei-sticky-bar {
   position: sticky;
-  top: var(--header-h);
+  top: var(--sticky-top, 62px);
   z-index: 35;
   background: rgba(235, 245, 253, 0.96);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1.5px solid var(--border-strong);
   border-radius: 12px;
@@ -463,6 +465,7 @@
 
 /* Answer Reveal Card (正誤表示なし・模範解答＋回答者の解答＋途中式) */
 .reveal-card {
+  scroll-margin-top: calc(var(--sticky-top, 62px) + 78px);
   max-width: 820px;
   margin: 0 auto 18px;
   border: 2px solid var(--blue);
@@ -632,6 +635,17 @@
 }
 
 @media (max-width: 640px) {
+  .timer-pill {
+    font-size: 0.78rem;
+    padding: 4px 10px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.35;
+    max-width: 100%;
+  }
+  .keiei-num-input {
+    min-width: 0;
+  }
   .mode-tabs {
     grid-template-columns: 1fr;
   }
