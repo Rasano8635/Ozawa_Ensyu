@@ -110,13 +110,17 @@
         }
       } catch {}
 
-      const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
-      const sh = window.AppCommon.getShiwakeAnalytics(shiwakeTotal);
+      function renderBokiStats() {
+        const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
+        const sh = window.AppCommon.getShiwakeAnalytics(shiwakeTotal);
 
-      document.getElementById("boki-seisan-stats").innerHTML =
-        `<span>収録：${se.totalProblems}問</span><span>延べ回答：${se.totalAttempts}問</span><span>網羅：${se.uniqueSolved}/${se.totalProblems}（${se.coverageRate.toFixed(1)}%）</span><span>合格済：${se.passedCount}問</span>`;
-      document.getElementById("boki-shiwake-stats").innerHTML =
-        `<span>延べ回答：${sh.totalAttempts}問</span><span>網羅：${sh.uniqueSolved}/${sh.totalProblems}（${sh.coverageRate.toFixed(1)}%）</span>`;
+        document.getElementById("boki-seisan-stats").innerHTML =
+          `<span>収録：${se.totalProblems}問</span><span>延べ回答：${se.totalAttempts}問</span><span>網羅：${se.uniqueSolved}/${se.totalProblems}（${se.coverageRate.toFixed(1)}%）</span><span>合格済：${se.passedCount}問</span>`;
+        document.getElementById("boki-shiwake-stats").innerHTML =
+          `<span>延べ回答：${sh.totalAttempts}問</span><span>網羅：${sh.uniqueSolved}/${sh.totalProblems}（${sh.coverageRate.toFixed(1)}%）</span>`;
+      }
+      renderBokiStats();
+      window.addEventListener("pageshow", () => renderBokiStats());
     });
   </script>
 </body>

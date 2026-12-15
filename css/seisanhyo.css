@@ -99,8 +99,7 @@
   font-weight: 800;
   color: var(--navy);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: nowrap;
 }
 
@@ -497,8 +496,8 @@
   color: var(--navy);
   padding: 6px 8px;
   border-right: 2px solid #8fb1d8;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
   line-height: 1.35;
 }
 
@@ -521,8 +520,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   padding: 6px 7px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
 }
 
 .ws-table tr.row-tb-total td {
@@ -997,4 +995,33 @@
 .timer-pill.is-reviewing {
   background: #d97706;
   color: #ffffff;
+}
+
+/* ノートPC中幅（921px〜1180px）で8桁金額も切れないよう文字サイズと余白を微調整 */
+@media (min-width: 921px) and (max-width: 1180px) {
+  .ws-table {
+    font-size: 0.78rem;
+  }
+  .ws-table th,
+  .ws-table td {
+    padding: 4px 3px;
+  }
+  .ws-table .num-cell {
+    padding: 5px 4px;
+    font-size: 0.76rem;
+  }
+  .ws-table .col-account {
+    padding: 5px 5px;
+    font-size: 0.76rem;
+  }
+  .amt-input {
+    font-size: 0.78rem;
+    padding: 5px 3px;
+  }
+  .amt-input.is-long {
+    font-size: 0.7rem;
+  }
+  .amt-input.is-xlong {
+    font-size: 0.63rem;
+  }
 }

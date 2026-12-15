@@ -45,6 +45,7 @@ const el = {
   quizUnitBadge: document.getElementById("quiz-unit-badge"),
   quizTimerPill: document.getElementById("quiz-timer-pill"),
   idlePauseBanner: document.getElementById("idle-pause-banner"),
+  resumeTimerBtn: document.getElementById("resume-timer-btn"),
   filledProgress: document.getElementById("filled-progress"),
   instructionText: document.getElementById("instruction-text"),
   adjList: document.getElementById("adj-list"),
@@ -146,6 +147,12 @@ function initTimers() {
         state.reviewSec = sec;
         renderTimerUI();
       },
+      onAutosave: (sec) => {
+        if (state.currentLogId && !state.reviewCompleted) {
+          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec);
+        }
+      },
+      autosaveSec: 5,
     });
   }
 }
@@ -276,7 +283,7 @@ function renderListScreen() {
   state.problems.forEach((prob, idx) => {
     const blanks = buildBlankMap(prob);
     const p = progress[prob.id];
-    const isPassed = Boolean(p && p.bestRate >= window.AppCommon.PASS_RATE);
+    const isPassed = Boolean(p && (p.bestTotal > 0 ? window.AppCommon.isPassScore(p.bestScore, p.bestTotal) : Number(p.bestRate) >= window.AppCommon.PASS_RATE));
     if (isPassed) passed += 1;
 
     const btn = document.createElement("button");
@@ -571,7 +578,10 @@ function gradeCurrentProblem() {
   const unfilled = total - filled;
   if (unfilled > 0) {
     const ok = confirm(`まだ未入力の採点マスが ${unfilled} 個あります。このまま採点して解説を見ますか？\n（※全マス入力完了でない場合、有効解答数（仕訳換算）のカウント対象外になります）`);
-    if (!ok) return;
+    if (!ok) {
+      if (state.solveTimer) state.solveTimer.markActive();
+      return;
+    }
   }
 
   // Stop solve timer and lock active solving seconds
@@ -625,7 +635,7 @@ function gradeCurrentProblem() {
     }
   });
 
-  const rate = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+  const rate = window.AppCommon.calcRate1(correctCount, total);
   const saved = window.AppCommon.saveSeisanhyoResult(
     prob.id,
     prob.title,
@@ -641,12 +651,12 @@ function gradeCurrentProblem() {
   const log = saved.log;
   state.currentLogId = saved.logId;
 
-  const feedback = window.AppCommon.getOzawaGradeFeedback(rate);
+  const feedback = window.AppCommon.getOzawaGradeFeedback(correctCount, total);
 
   el.resultBanner.classList.remove("hidden", "is-pass", "is-fail");
   el.resultBanner.classList.add(feedback.passed ? "is-pass" : "is-fail");
   el.resultJudgePill.textContent = feedback.judgeLabel;
-  el.resultScoreText.textContent = `${correctCount} / ${total}点（${rate}%）`;
+  el.resultScoreText.textContent = `${correctCount} / ${total}点（${window.AppCommon.formatRateText(rate)}）`;
   el.resultTimeBadge.textContent = `⏱ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)}`;
 
   el.resultValidPill.classList.remove("is-valid", "is-invalid");
@@ -679,6 +689,7 @@ function gradeCurrentProblem() {
 function handleResetClick() {
   if (state.graded || state.currentIndex < 0) return;
   const ok = confirm("入力した金額（合計欄・計算メモ含む）をすべてリセットしてもよろしいですか？\n（※タイマーはリセットされません）");
+  if (state.solveTimer) state.solveTimer.markActive();
   if (!ok) return;
 
   const allInputs = Array.from(el.wsTableBody.querySelectorAll(".amt-input"));
@@ -752,6 +763,17 @@ el.headerHomeBtn.addEventListener("click", (e) => navigateToUrl("index.html", e)
 el.headerBokiBtn.addEventListener("click", (e) => navigateToUrl("boki3.html", e));
 el.headerBackListBtn.addEventListener("click", navigateToList);
 el.bottomListBtn.addEventListener("click", navigateToList);
+
+el.resumeTimerBtn.addEventListener("click", () => {
+  if (state.solveTimer && state.solveTimer.isRunning()) state.solveTimer.resume();
+  if (state.reviewTimer && state.reviewTimer.isRunning()) state.reviewTimer.resume();
+});
+
+window.addEventListener("pagehide", () => {
+  if (state.graded && !state.reviewCompleted && state.currentLogId && state.reviewTimer) {
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+  }
+});
 
 window.addEventListener("beforeunload", (e) => {
   if (state.graded && !state.reviewCompleted) {

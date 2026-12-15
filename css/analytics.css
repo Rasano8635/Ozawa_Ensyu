@@ -347,3 +347,16 @@
 .toast-msg.is-err {
   color: var(--ng-text);
 }
+
+.table-scroll-note {
+  display: none;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+@media (max-width: 760px) {
+  .table-scroll-note {
+    display: block;
+  }
+}

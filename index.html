@@ -143,26 +143,30 @@
         }
       } catch {}
 
-      const all = window.AppCommon.getOverallAnalytics(counts);
-      const bokiStats = document.getElementById("home-boki-stats");
-      if (bokiStats) {
-        bokiStats.innerHTML =
-          `<span>精算表：延べ${all.seisanhyo.totalAttempts}問（網羅 ${all.seisanhyo.uniqueSolved}/${all.seisanhyo.totalProblems}）</span>` +
-          `<span>仕訳：延べ${all.shiwake.totalAttempts}問</span>`;
+      function renderHomeStats() {
+        const all = window.AppCommon.getOverallAnalytics(counts);
+        const bokiStats = document.getElementById("home-boki-stats");
+        if (bokiStats) {
+          bokiStats.innerHTML =
+            `<span>精算表：延べ${all.seisanhyo.totalAttempts}問（網羅 ${all.seisanhyo.uniqueSolved}/${all.seisanhyo.totalProblems}）</span>` +
+            `<span>仕訳：延べ${all.shiwake.totalAttempts}問</span>`;
+        }
+        const keieiStats = document.getElementById("home-keiei-stats");
+        if (keieiStats) {
+          keieiStats.innerHTML =
+            `<span>延べ回答：${all.keiei.totalAttempts}問</span>` +
+            `<span>テーマ網羅：${all.keiei.uniqueTemplates}/${all.keiei.totalTemplates}（${all.keiei.templateCoverageRate.toFixed(1)}%）</span>`;
+        }
+        const mini = document.getElementById("home-overall-mini");
+        if (mini) {
+          mini.innerHTML =
+            `<span>有効解答(仕訳換算)：${all.totalValidJournalEquiv}</span>` +
+            `<span>総回答：${all.totalAttempts}問</span>` +
+            `<span>累積学習時間：${window.AppCommon.formatDuration(all.totalStudySec)}</span>`;
+        }
       }
-      const keieiStats = document.getElementById("home-keiei-stats");
-      if (keieiStats) {
-        keieiStats.innerHTML =
-          `<span>延べ回答：${all.keiei.totalAttempts}問</span>` +
-          `<span>テーマ網羅：${all.keiei.uniqueTemplates}/${all.keiei.totalTemplates}（${all.keiei.templateCoverageRate.toFixed(1)}%）</span>`;
-      }
-      const mini = document.getElementById("home-overall-mini");
-      if (mini) {
-        mini.innerHTML =
-          `<span>有効解答(仕訳換算)：${all.totalValidJournalEquiv}</span>` +
-          `<span>総回答：${all.totalAttempts}問</span>` +
-          `<span>累積学習時間：${window.AppCommon.formatDuration(all.totalStudySec)}</span>`;
-      }
+      renderHomeStats();
+      window.addEventListener("pageshow", () => renderHomeStats());
 
       // 小澤先生メンター
       const intro = {

@@ -79,9 +79,11 @@ const el = {
   quizProgressBadge: document.getElementById("quiz-progress-badge"),
   quizTimerPill: document.getElementById("quiz-timer-pill"),
   idlePauseBanner: document.getElementById("keiei-idle-pause-banner"),
+  resumeTimerBtn: document.getElementById("keiei-resume-timer-btn"),
   quizChapterBadge: document.getElementById("quiz-chapter-badge"),
   quizQidBadge: document.getElementById("quiz-qid-badge"),
   quizQuestionText: document.getElementById("quiz-question-text"),
+  quizSignBtn: document.getElementById("quiz-sign-btn"),
   quizAnswerInput: document.getElementById("quiz-answer-input"),
   quizUnitLabel: document.getElementById("quiz-unit-label"),
   submitAnswerBtn: document.getElementById("submit-answer-btn"),
@@ -137,6 +139,12 @@ function initTimers() {
         state.reviewSec = sec;
         renderTimerUI();
       },
+      onAutosave: (sec) => {
+        if (state.currentLogId) {
+          window.AppCommon.updateStudyReviewSec(state.currentLogId, sec);
+        }
+      },
+      autosaveSec: 5,
     });
   }
 }
@@ -479,6 +487,7 @@ function renderCurrentQuestion() {
 
   el.quizAnswerInput.value = "";
   el.quizAnswerInput.disabled = false;
+  el.quizSignBtn.disabled = false;
   el.quizUnitLabel.textContent = q.unit || "";
   el.quizUnitLabel.classList.toggle("hidden", !q.unit);
 
@@ -494,12 +503,16 @@ function renderCurrentQuestion() {
 function submitCurrentAnswer() {
   if (state.answered) return;
   const q = state.turnQueue[state.turnIdx];
-  const rawVal = window.AppCommon.formatDecimalInput(el.quizAnswerInput.value);
+  let rawVal = window.AppCommon.formatDecimalInput(el.quizAnswerInput.value);
+  if (rawVal === "-" || rawVal === "." || rawVal === "-.") rawVal = "";
   el.quizAnswerInput.value = rawVal;
 
   if (rawVal === "") {
     const ok = confirm("解答欄が未入力ですが、このまま解答と途中式を表示しますか？\n（回答送信として1問カウントされます）");
-    if (!ok) return;
+    if (!ok) {
+      if (state.solveTimer) state.solveTimer.markActive();
+      return;
+    }
   }
 
   if (state.solveTimer) {
@@ -507,6 +520,7 @@ function submitCurrentAnswer() {
   }
   state.answered = true;
   el.quizAnswerInput.disabled = true;
+  el.quizSignBtn.disabled = true;
   el.submitAnswerBtn.disabled = true;
   el.submitAnswerBtn.textContent = "回答送信済み（下で解答と途中式を確認）";
 
@@ -540,6 +554,7 @@ function submitCurrentAnswer() {
 
 function confirmReviewAndProceed() {
   if (!state.answered) return;
+  state.answered = false;
   const q = state.turnQueue[state.turnIdx];
   const userAns = el.quizAnswerInput.value;
 
@@ -678,12 +693,17 @@ el.startRandomBtn.addEventListener("click", () => prepareTurnRandom());
 el.prepStartBtn.addEventListener("click", renderCurrentQuestion);
 el.prepBackBtn.addEventListener("click", returnToSetup);
 
+el.quizSignBtn.addEventListener("click", () => {
+  if (state.answered) return;
+  window.AppCommon.toggleDecimalSign(el.quizAnswerInput);
+});
+
 el.quizAnswerInput.addEventListener("input", (e) => {
   if (e.isComposing) return;
-  el.quizAnswerInput.value = window.AppCommon.formatDecimalInput(el.quizAnswerInput.value);
+  window.AppCommon.applyDecimalFormatWithCaret(el.quizAnswerInput);
 });
 el.quizAnswerInput.addEventListener("compositionend", () => {
-  el.quizAnswerInput.value = window.AppCommon.formatDecimalInput(el.quizAnswerInput.value);
+  window.AppCommon.applyDecimalFormatWithCaret(el.quizAnswerInput);
 });
 el.quizAnswerInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing && !state.answered) {
@@ -720,6 +740,17 @@ function navigateHome(e) {
 }
 el.headerBrandLink.addEventListener("click", navigateHome);
 el.headerHomeBtn.addEventListener("click", navigateHome);
+
+el.resumeTimerBtn.addEventListener("click", () => {
+  if (state.solveTimer && state.solveTimer.isRunning()) state.solveTimer.resume();
+  if (state.reviewTimer && state.reviewTimer.isRunning()) state.reviewTimer.resume();
+});
+
+window.addEventListener("pagehide", () => {
+  if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewTimer) {
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+  }
+});
 
 window.addEventListener("beforeunload", (e) => {
   finalizeCurrentReviewIfPending();

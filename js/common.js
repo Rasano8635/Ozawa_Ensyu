@@ -1,12 +1,11 @@
 /**
- * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v8)
- * - 重回帰分析用「有効解答数（仕訳換算）」の自動判定・記録
- *   ・仕訳：1問＝1（全解答欄入力完了 ＆ 解答時間5秒以上）
- *   ・精算表：1問＝決算整理仕訳数(7〜12)（全採点マス入力完了 ＆ 解答時間60秒以上）
- *   ・反復解答も条件を満たせば毎回数える／正誤不問
- * - 30秒無操作（およびタブ非表示）で自動一時停止するアクティブタイマー（解答時間・解説確認時間の両方に適用）
- * - 同一問題の試行別履歴（正答率・解答時間・解説確認時間）＆伸び率算出・CSV出力
- * - PC⇄スマホ重複排除マージ同期
+ * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v9)
+ * - 30秒無操作・裏タブ自動一時停止アクティブタイマー（擬似イベント誤解除を完全防止）
+ * - 重回帰分析用「有効解答数（仕訳換算）」判定・記録（仕訳:1 / 精算表:決算整理数7〜12）
+ * - 厳密な70%合格判定（丸め誤差による69.6%誤合格を防止）
+ * - 解説閲覧時間の定期自動保存＋pagehide保護（iOS Safariでも記録欠損なし）
+ * - localStorage利用不可時の明示警告＆ヘッダー高さ動的同期
+ * - PC⇄スマホ重複排除マージ同期（改行混入耐性付き）
  */
 
 const SEISANHYO_PROGRESS_KEY = "ozawa_seminar_seisanhyo_prod_v1";
@@ -15,6 +14,7 @@ const STUDY_LOGS_KEY = "ozawa_seminar_study_logs_v1";
 
 const PASS_RATE = 70;
 const IDLE_TIMEOUT_MS = 30000; // 30秒無操作で計測一時停止
+const PAUSE_GRACE_MS = 800;    // 停止直後の残余イベントによる誤復帰をブロック
 const VALID_MIN_SEC = {
   shiwake: 5,
   seisanhyo: 60,
@@ -46,9 +46,41 @@ function buildMissingImagePlaceholder(mood) {
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
+/**
+ * 厳密な合格判定（70.0%以上のみ合格：整数交差積で浮動小数誤差ゼロ）
+ */
+function isPassScore(correctCount, totalCount) {
+  const c = Number(correctCount) || 0;
+  const t = Number(totalCount) || 0;
+  return t > 0 && c * 100 >= t * PASS_RATE;
+}
+
+/**
+ * 小数第1位までの正答率算出（70%未満が四捨五入で70.0%に見えないよう保護）
+ */
 function calcRate1(numerator, denominator) {
-  if (!denominator || denominator <= 0) return 0;
-  return Math.round((numerator / denominator) * 1000) / 10;
+  const num = Number(numerator) || 0;
+  const den = Number(denominator) || 0;
+  if (den <= 0) return 0;
+  let r = Math.round((num / den) * 1000) / 10;
+  if (num * 100 < den * PASS_RATE && r >= PASS_RATE) {
+    r = PASS_RATE - 0.1;
+  }
+  if (num < den && r >= 100) {
+    r = 99.9;
+  }
+  return r;
+}
+
+function formatRateText(rate) {
+  if (rate === null || rate === undefined || Number.isNaN(Number(rate))) return "0%";
+  const r = Math.round(Number(rate) * 10) / 10;
+  return Number.isInteger(r) ? `${r}%` : `${r.toFixed(1)}%`;
+}
+
+function safeTimeMs(ts) {
+  const t = new Date(ts).getTime();
+  return Number.isNaN(t) ? 0 : t;
 }
 
 function genLogId() {
@@ -58,14 +90,19 @@ function genLogId() {
 function utf8ToBase64(str) {
   const bytes = new TextEncoder().encode(str);
   let binary = "";
-  bytes.forEach((b) => { binary += String.fromCharCode(b); });
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
   return btoa(binary);
 }
 
 function base64ToUtf8(b64) {
-  const binary = atob(b64);
+  const cleaned = String(b64 || "").replace(/\s+/g, "");
+  const binary = atob(cleaned);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
   return new TextDecoder().decode(bytes);
 }
 
@@ -73,6 +110,80 @@ function csvEscape(val) {
   const s = val === null || val === undefined ? "" : String(val);
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
+}
+
+let storageWarningShown = false;
+function showStorageWarning(msg) {
+  if (storageWarningShown || typeof document === "undefined" || !document.body) return;
+  storageWarningShown = true;
+  const bar = document.createElement("div");
+  bar.className = "storage-warn-banner";
+  bar.setAttribute("role", "alert");
+  bar.textContent =
+    msg ||
+    "⚠ このブラウザ環境では学習記録を保存できません。シークレットモードやアプリ内ブラウザを避け、通常のChrome／Safariで開いてください。";
+  const header = document.querySelector(".site-header");
+  if (header && header.parentNode) {
+    header.parentNode.insertBefore(bar, header.nextSibling);
+  } else {
+    document.body.prepend(bar);
+  }
+}
+
+function isStorageAvailable() {
+  try {
+    const k = "__ozawa_storage_test__";
+    localStorage.setItem(k, "1");
+    const ok = localStorage.getItem(k) === "1";
+    localStorage.removeItem(k);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function safeSetItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    showStorageWarning(
+      "⚠ ブラウザの保存領域への書き込みに失敗しました。学習記録が保存できないため、通常のChrome／Safariで空き容量を確認してください。"
+    );
+    return false;
+  }
+}
+
+function initCommonEnvironment() {
+  if (typeof document === "undefined") return;
+  const header = document.querySelector(".site-header");
+  const syncHeaderHeight = () => {
+    if (!header) return;
+    const h = Math.ceil(header.getBoundingClientRect().height);
+    if (h > 0) {
+      document.documentElement.style.setProperty("--header-h", `${h}px`);
+    }
+  };
+  syncHeaderHeight();
+  window.addEventListener("resize", syncHeaderHeight, { passive: true });
+  if (header && typeof ResizeObserver !== "undefined") {
+    try {
+      const ro = new ResizeObserver(syncHeaderHeight);
+      ro.observe(header);
+    } catch {}
+  }
+
+  if (!isStorageAvailable()) {
+    showStorageWarning();
+  }
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initCommonEnvironment);
+  } else {
+    initCommonEnvironment();
+  }
 }
 
 window.AppCommon = {
@@ -83,6 +194,11 @@ window.AppCommon = {
   DEFAULT_SHIWAKE_TOTAL,
   DEFAULT_KEIEI_TOTAL,
   DEFAULT_KEIEI_TEMPLATES,
+
+  isPassScore,
+  calcRate1,
+  formatRateText,
+  isStorageAvailable,
 
   formatDuration(totalSeconds) {
     if (totalSeconds === null || totalSeconds === undefined || Number.isNaN(Number(totalSeconds))) {
@@ -111,18 +227,22 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     30秒無操作で自動一時停止するアクティブタイマー
-     - 解答時間・解説確認時間の両方で共用
-     - 操作があれば即座に自動再開、バックグラウンド放置も加算しない
+     30秒無操作で確実に一時停止するアクティブタイマー (v9改修版)
+     - 擬似scrollイベントを購読対象から除外（wheel/touch/pointer/keyで実操作を検知）
+     - mousemoveは実際に座標が12px以上（停止中は25px以上）動いた場合のみ有効
+     - 停止直後800msはパッシブイベントでの誤復帰を完全ブロック
      ========================================================= */
-  createActiveTimer({ idleMs = IDLE_TIMEOUT_MS, onChange } = {}) {
+  createActiveTimer({ idleMs = IDLE_TIMEOUT_MS, onChange, onAutosave, autosaveSec = 5 } = {}) {
     let running = false;
     let paused = false;
     let pauseReason = "";
+    let pausedAt = 0;
     let accumulatedMs = 0;
     let lastTickAt = 0;
     let lastActivityAt = 0;
-    let lastMouseMoveAt = 0;
+    let lastMouseX = null;
+    let lastMouseY = null;
+    let lastAutosavedSec = 0;
     let intervalId = null;
     let listenersAttached = false;
 
@@ -138,14 +258,30 @@ window.AppCommon = {
     };
 
     const handleActivity = (e) => {
-      if (!running) return;
+      if (!running || document.hidden) return;
       const now = Date.now();
-      if (e && e.type === "mousemove") {
-        if (now - lastMouseMoveAt < 300) return;
-        lastMouseMoveAt = now;
+      const evType = e ? e.type : "";
+
+      if (evType === "mousemove") {
+        const cx = e.clientX;
+        const cy = e.clientY;
+        if (lastMouseX === null || lastMouseY === null) {
+          lastMouseX = cx;
+          lastMouseY = cy;
+          return;
+        }
+        const dist = Math.hypot(cx - lastMouseX, cy - lastMouseY);
+        const threshold = paused ? 25 : 12;
+        if (dist < threshold) return;
+        lastMouseX = cx;
+        lastMouseY = cy;
+        if (paused && now - pausedAt < PAUSE_GRACE_MS) return;
+      } else if (evType === "touchmove") {
+        if (paused && now - pausedAt < PAUSE_GRACE_MS) return;
       }
+
       lastActivityAt = now;
-      if (paused && !document.hidden) {
+      if (paused) {
         paused = false;
         pauseReason = "";
         lastTickAt = now;
@@ -160,11 +296,17 @@ window.AppCommon = {
         if (!paused) {
           paused = true;
           pauseReason = "hidden";
+          pausedAt = now;
+          if (typeof onAutosave === "function") {
+            onAutosave(Math.floor(accumulatedMs / 1000));
+          }
           notify();
         }
       } else {
         lastActivityAt = now;
         lastTickAt = now;
+        lastMouseX = null;
+        lastMouseY = null;
         if (paused) {
           paused = false;
           pauseReason = "";
@@ -173,7 +315,15 @@ window.AppCommon = {
       }
     };
 
-    const ACTIVITY_EVENTS = ["pointerdown", "keydown", "input", "scroll", "wheel", "touchstart", "mousemove"];
+    const ACTIVITY_EVENTS = [
+      "pointerdown",
+      "keydown",
+      "input",
+      "wheel",
+      "touchstart",
+      "touchmove",
+      "mousemove",
+    ];
 
     const attach = () => {
       if (listenersAttached) return;
@@ -196,10 +346,12 @@ window.AppCommon = {
     const tick = () => {
       if (!running) return;
       const now = Date.now();
+
       if (document.hidden) {
         if (!paused) {
           paused = true;
           pauseReason = "hidden";
+          pausedAt = now;
           notify();
         }
         lastTickAt = now;
@@ -210,6 +362,12 @@ window.AppCommon = {
         if (!paused) {
           paused = true;
           pauseReason = "idle";
+          pausedAt = now;
+          lastMouseX = null;
+          lastMouseY = null;
+          if (typeof onAutosave === "function") {
+            onAutosave(Math.floor(accumulatedMs / 1000));
+          }
           notify();
         }
         lastTickAt = now;
@@ -220,6 +378,11 @@ window.AppCommon = {
         const delta = Math.max(0, Math.min(now - lastTickAt, 1200));
         accumulatedMs += delta;
         lastTickAt = now;
+        const curSec = Math.floor(accumulatedMs / 1000);
+        if (typeof onAutosave === "function" && curSec - lastAutosavedSec >= autosaveSec) {
+          lastAutosavedSec = curSec;
+          onAutosave(curSec);
+        }
         notify();
       } else {
         lastTickAt = now;
@@ -228,17 +391,42 @@ window.AppCommon = {
 
     return {
       start(resetTime = true) {
-        if (resetTime) accumulatedMs = 0;
+        if (resetTime) {
+          accumulatedMs = 0;
+          lastAutosavedSec = 0;
+        }
         const now = Date.now();
         running = true;
         paused = false;
         pauseReason = "";
+        pausedAt = 0;
         lastActivityAt = now;
         lastTickAt = now;
+        lastMouseX = null;
+        lastMouseY = null;
         attach();
         if (intervalId !== null) clearInterval(intervalId);
         intervalId = setInterval(tick, 500);
         notify();
+      },
+      resume() {
+        if (!running || document.hidden) return;
+        const now = Date.now();
+        lastActivityAt = now;
+        lastTickAt = now;
+        lastMouseX = null;
+        lastMouseY = null;
+        if (paused) {
+          paused = false;
+          pauseReason = "";
+          notify();
+        }
+      },
+      markActive() {
+        if (!running) return;
+        const now = Date.now();
+        lastActivityAt = now;
+        lastTickAt = now;
       },
       stop() {
         if (running && !paused && !document.hidden) {
@@ -275,9 +463,6 @@ window.AppCommon = {
 
   /* =========================================================
      有効解答数（仕訳換算）の判定ロジック
-     - 仕訳：全解答欄入力完了 ＆ 5秒以上 → 仕訳換算 1
-     - 精算表：全採点マス入力完了 ＆ 60秒以上 → 仕訳換算 = 決算整理仕訳数(7〜12)
-     - 正誤は不問／同じ問題の繰り返し解答も毎回数える
      ========================================================= */
   evaluateValidAnswer(subdomain, allFieldsFilled, solveSec, adjustmentCount = 1) {
     const sec = Math.max(0, Math.floor(Number(solveSec) || 0));
@@ -333,9 +518,7 @@ window.AppCommon = {
   },
 
   _saveStudyLogs(logs) {
-    try {
-      localStorage.setItem(STUDY_LOGS_KEY, JSON.stringify(logs));
-    } catch {}
+    return safeSetItem(STUDY_LOGS_KEY, JSON.stringify(logs));
   },
 
   appendStudyLog(entry) {
@@ -346,7 +529,6 @@ window.AppCommon = {
 
     const solveSec = Math.max(0, Math.floor(Number(entry.solveSec) || 0));
     const reviewSec = Math.max(0, Math.floor(Number(entry.reviewSec) || 0));
-
     const allFieldsFilled = entry.allFieldsFilled !== undefined ? Boolean(entry.allFieldsFilled) : true;
     const evalRes = this.evaluateValidAnswer(
       entry.subdomain,
@@ -359,7 +541,7 @@ window.AppCommon = {
       logId: entry.logId || genLogId(),
       timestamp: entry.timestamp || new Date().toISOString(),
       domain: entry.domain || (entry.subdomain === "keiei" ? "keiei" : "boki3"),
-      subdomain: entry.subdomain, // "seisanhyo" | "shiwake" | "keiei"
+      subdomain: entry.subdomain,
       companyId: entry.companyId || "",
       companyName: entry.companyName || "",
       chapterNo: entry.chapterNo !== undefined && entry.chapterNo !== null ? String(entry.chapterNo) : "",
@@ -388,6 +570,18 @@ window.AppCommon = {
     return record;
   },
 
+  updateStudyReviewSec(logId, reviewSec) {
+    if (!logId) return null;
+    const logs = this.getStudyLogs();
+    const target = logs.find((l) => l.logId === logId);
+    if (!target || target.reviewCompleted) return null;
+    const rSec = Math.max(Number(target.reviewSec) || 0, Math.floor(Number(reviewSec) || 0));
+    target.reviewSec = rSec;
+    target.totalStudySec = (Number(target.solveSec) || 0) + rSec;
+    this._saveStudyLogs(logs);
+    return target;
+  },
+
   finishStudyReview(logId, reviewSec) {
     if (!logId) return null;
     const logs = this.getStudyLogs();
@@ -402,7 +596,7 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     精算表の記録
+     精算表の記録（厳密な70%合格判定・二重丸めなし）
      ========================================================= */
   getSeisanhyoProgress() {
     try {
@@ -414,7 +608,7 @@ window.AppCommon = {
 
   saveSeisanhyoResult(problemId, problemTitle, correctCount, totalCount, elapsedSec, opts = {}) {
     const progress = this.getSeisanhyoProgress();
-    const rate = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+    const rate = calcRate1(correctCount, totalCount);
     const prev = progress[problemId];
 
     let bestScore = correctCount;
@@ -423,25 +617,26 @@ window.AppCommon = {
     let bestTimeSec = elapsedSec;
 
     if (prev && prev.bestRate !== undefined) {
-      const prevHigher =
-        prev.bestRate > rate ||
-        (prev.bestRate === rate && (prev.bestScore || 0) > correctCount);
-      const exactTie =
-        prev.bestRate === rate && (prev.bestScore || 0) === correctCount;
+      const prevRatio = prev.bestTotal > 0 ? prev.bestScore / prev.bestTotal : (Number(prev.bestRate) || 0) / 100;
+      const curRatio = totalCount > 0 ? correctCount / totalCount : 0;
+      const EPS = 1e-9;
 
-      if (prevHigher) {
+      if (prevRatio > curRatio + EPS) {
         bestScore = prev.bestScore;
         bestTotal = prev.bestTotal;
-        bestRate = prev.bestRate;
+        bestRate = prev.bestTotal > 0 ? calcRate1(prev.bestScore, prev.bestTotal) : prev.bestRate;
         bestTimeSec = prev.bestTimeSec ?? null;
-      } else if (exactTie) {
+      } else if (Math.abs(prevRatio - curRatio) <= EPS) {
         if (prev.bestTimeSec !== null && prev.bestTimeSec !== undefined && prev.bestTimeSec < elapsedSec) {
           bestTimeSec = prev.bestTimeSec;
         }
       }
     }
 
-    const attempts = (prev ? prev.attempts : 0) + 1;
+    const attempts = (prev ? Number(prev.attempts) || 0 : 0) + 1;
+    const passed = bestTotal > 0 ? isPassScore(bestScore, bestTotal) : bestRate >= PASS_RATE;
+    const perfect = bestTotal > 0 ? bestScore === bestTotal : bestRate === 100;
+
     progress[problemId] = {
       bestScore,
       bestTotal,
@@ -452,13 +647,11 @@ window.AppCommon = {
       lastRate: rate,
       lastTimeSec: elapsedSec,
       attempts,
-      passed: bestRate >= PASS_RATE,
-      perfect: bestRate === 100,
+      passed,
+      perfect,
     };
 
-    try {
-      localStorage.setItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(progress));
-    } catch {}
+    safeSetItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(progress));
 
     const log = this.appendStudyLog({
       domain: "boki3",
@@ -468,7 +661,7 @@ window.AppCommon = {
       attemptNo: attempts,
       score: correctCount,
       maxScore: totalCount,
-      accuracyRate: calcRate1(correctCount, totalCount),
+      accuracyRate: rate,
       solveSec: elapsedSec,
       reviewSec: 0,
       reviewCompleted: false,
@@ -498,9 +691,7 @@ window.AppCommon = {
   },
 
   _saveRawShiwakeStore(store) {
-    try {
-      localStorage.setItem(SHIWAKE_ANALYTICS_KEY, JSON.stringify(store));
-    } catch {}
+    return safeSetItem(SHIWAKE_ANALYTICS_KEY, JSON.stringify(store));
   },
 
   setShiwakeTotalCount(totalCount) {
@@ -511,11 +702,6 @@ window.AppCommon = {
     this._saveRawShiwakeStore(store);
   },
 
-  /**
-   * 仕訳で回答送信時に呼ぶ。
-   * - allFieldsFilled=true かつ solveSec>=5 のとき有効解答数（仕訳換算）+1
-   * - 戻り値 logId を使い、解説確認終了時に finishStudyReview(logId, reviewSec) を呼ぶ
-   */
   recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false, solveSec = 0, allFieldsFilled = true) {
     if (!problemId) return null;
     const store = this._getRawShiwakeStore();
@@ -603,7 +789,6 @@ window.AppCommon = {
         equiv: Number(log.validJournalEquiv) || 0,
       };
     }
-    // v7以前のログに対する後方互換フォールバック
     const evalRes = this.evaluateValidAnswer(
       log.subdomain,
       log.allFieldsFilled !== undefined ? log.allFieldsFilled : true,
@@ -615,9 +800,7 @@ window.AppCommon = {
 
   _buildProblemHistoryStats(logsForSubdomain) {
     const byProb = new Map();
-    const sorted = [...logsForSubdomain].sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
+    const sorted = [...logsForSubdomain].sort((a, b) => safeTimeMs(a.timestamp) - safeTimeMs(b.timestamp));
 
     sorted.forEach((log) => {
       const key = log.problemId;
@@ -744,7 +927,11 @@ window.AppCommon = {
       ...logs.map((l) => l.problemId),
     ]);
     const uniqueSolved = uniqueSet.size;
-    const passedCount = entries.filter((rec) => rec && rec.bestRate >= PASS_RATE).length;
+    const passedCount = entries.filter((rec) => {
+      if (!rec) return false;
+      if (rec.bestTotal > 0) return isPassScore(rec.bestScore, rec.bestTotal);
+      return Number(rec.bestRate) >= PASS_RATE;
+    }).length;
     const denom = totalProblems > 0 ? totalProblems : DEFAULT_SEISANHYO_TOTAL;
 
     const totalSolveSec = logs.reduce((acc, l) => acc + (Number(l.solveSec) || 0), 0);
@@ -937,7 +1124,7 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     報告用テキスト・CSVエクスポート（重回帰分析・T検定対応）
+     報告用テキスト・CSVエクスポート
      ========================================================= */
   buildAnalyticsReportText(counts = {}) {
     const all = this.getOverallAnalytics(counts);
@@ -981,9 +1168,7 @@ window.AppCommon = {
   },
 
   buildDetailedLogsCsv() {
-    const logs = this.getStudyLogs().sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
+    const logs = this.getStudyLogs().sort((a, b) => safeTimeMs(a.timestamp) - safeTimeMs(b.timestamp));
     const headers = [
       "log_id",
       "timestamp",
@@ -1092,7 +1277,7 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     PC ⇄ スマホ 学習記録連携（重複排除マージ同期）
+     PC ⇄ スマホ 学習記録連携（重複排除マージ同期・改行耐性付き）
      ========================================================= */
   exportSyncPayload() {
     return {
@@ -1115,7 +1300,7 @@ window.AppCommon = {
 
     let payload;
     if (trimmed.startsWith("OZAWA_SYNC_V1:")) {
-      const b64 = trimmed.slice("OZAWA_SYNC_V1:".length).trim();
+      const b64 = trimmed.slice("OZAWA_SYNC_V1:".length);
       payload = JSON.parse(base64ToUtf8(b64));
     } else if (trimmed.startsWith("{")) {
       payload = JSON.parse(trimmed);
@@ -1142,15 +1327,19 @@ window.AppCommon = {
         addedLogs += 1;
       } else {
         const ex = logMap.get(l.logId);
-        if (!ex.reviewCompleted && l.reviewCompleted) {
-          logMap.set(l.logId, l);
+        if ((!ex.reviewCompleted && l.reviewCompleted) || (Number(l.reviewSec) || 0) > (Number(ex.reviewSec) || 0)) {
+          const maxRev = Math.max(Number(ex.reviewSec) || 0, Number(l.reviewSec) || 0);
+          logMap.set(l.logId, {
+            ...ex,
+            reviewSec: maxRev,
+            totalStudySec: (Number(ex.solveSec) || 0) + maxRev,
+            reviewCompleted: Boolean(ex.reviewCompleted || l.reviewCompleted),
+          });
         }
       }
     });
 
-    const mergedLogs = Array.from(logMap.values()).sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
+    const mergedLogs = Array.from(logMap.values()).sort((a, b) => safeTimeMs(a.timestamp) - safeTimeMs(b.timestamp));
 
     const attemptCounter = new Map();
     mergedLogs.forEach((l) => {
@@ -1166,21 +1355,35 @@ window.AppCommon = {
     const mergedSeisan = { ...curSeisan };
 
     Object.entries(incSeisan).forEach(([pid, rec]) => {
+      if (!rec) return;
       if (!mergedSeisan[pid]) {
         mergedSeisan[pid] = rec;
       } else {
         const a = mergedSeisan[pid];
-        if ((rec.bestRate || 0) > (a.bestRate || 0)) {
-          mergedSeisan[pid] = {
-            ...a,
-            bestScore: rec.bestScore,
-            bestTotal: rec.bestTotal,
-            bestRate: rec.bestRate,
-            bestTimeSec: rec.bestTimeSec,
-            passed: rec.bestRate >= PASS_RATE,
-            perfect: rec.bestRate === 100,
-          };
-        }
+        const aRatio = a.bestTotal > 0 ? a.bestScore / a.bestTotal : (Number(a.bestRate) || 0) / 100;
+        const bRatio = rec.bestTotal > 0 ? rec.bestScore / rec.bestTotal : (Number(rec.bestRate) || 0) / 100;
+        const EPS = 1e-9;
+        const recBetter =
+          bRatio > aRatio + EPS ||
+          (Math.abs(bRatio - aRatio) <= EPS &&
+            rec.bestTimeSec !== null &&
+            rec.bestTimeSec !== undefined &&
+            (a.bestTimeSec === null || a.bestTimeSec === undefined || rec.bestTimeSec < a.bestTimeSec));
+
+        const bestScore = recBetter ? rec.bestScore : a.bestScore;
+        const bestTotal = recBetter ? rec.bestTotal : a.bestTotal;
+        const bestRate = bestTotal > 0 ? calcRate1(bestScore, bestTotal) : recBetter ? rec.bestRate : a.bestRate;
+        const bestTimeSec = recBetter ? rec.bestTimeSec : a.bestTimeSec;
+
+        mergedSeisan[pid] = {
+          ...a,
+          bestScore,
+          bestTotal,
+          bestRate,
+          bestTimeSec,
+          passed: bestTotal > 0 ? isPassScore(bestScore, bestTotal) : bestRate >= PASS_RATE,
+          perfect: bestTotal > 0 ? bestScore === bestTotal : bestRate === 100,
+        };
       }
     });
 
@@ -1195,37 +1398,35 @@ window.AppCommon = {
     seisanLogsByPid.forEach((list, pid) => {
       let best = list[0];
       list.forEach((l) => {
-        const lRate = Math.round(Number(l.accuracyRate) || 0);
-        const bRate = Math.round(Number(best.accuracyRate) || 0);
+        const lRatio = l.maxScore > 0 ? l.score / l.maxScore : (Number(l.accuracyRate) || 0) / 100;
+        const bRatio = best.maxScore > 0 ? best.score / best.maxScore : (Number(best.accuracyRate) || 0) / 100;
+        const EPS = 1e-9;
         if (
-          lRate > bRate ||
-          (lRate === bRate && (l.score || 0) > (best.score || 0)) ||
-          (lRate === bRate && (l.score || 0) === (best.score || 0) && (l.solveSec || 0) < (best.solveSec || 0))
+          lRatio > bRatio + EPS ||
+          (Math.abs(lRatio - bRatio) <= EPS && (Number(l.solveSec) || 0) < (Number(best.solveSec) || 0))
         ) {
           best = l;
         }
       });
       const last = list[list.length - 1];
-      const bestRateInt = Math.round(Number(best.accuracyRate) || 0);
-      const lastRateInt = Math.round(Number(last.accuracyRate) || 0);
+      const bestRate = best.maxScore > 0 ? calcRate1(best.score, best.maxScore) : Number(best.accuracyRate) || 0;
+      const lastRate = last.maxScore > 0 ? calcRate1(last.score, last.maxScore) : Number(last.accuracyRate) || 0;
       const prevLegacy = mergedSeisan[pid];
       mergedSeisan[pid] = {
         bestScore: best.score,
         bestTotal: best.maxScore,
-        bestRate: bestRateInt,
+        bestRate,
         bestTimeSec: best.solveSec,
         lastScore: last.score,
         lastTotal: last.maxScore,
-        lastRate: lastRateInt,
+        lastRate,
         lastTimeSec: last.solveSec,
-        attempts: Math.max(list.length, prevLegacy ? prevLegacy.attempts || 0 : 0),
-        passed: bestRateInt >= PASS_RATE,
-        perfect: bestRateInt === 100,
+        attempts: Math.max(list.length, prevLegacy ? Number(prevLegacy.attempts) || 0 : 0),
+        passed: best.maxScore > 0 ? isPassScore(best.score, best.maxScore) : bestRate >= PASS_RATE,
+        perfect: best.maxScore > 0 ? best.score === best.maxScore : bestRate === 100,
       };
     });
-    try {
-      localStorage.setItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(mergedSeisan));
-    } catch {}
+    safeSetItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(mergedSeisan));
 
     const curSh = this._getRawShiwakeStore();
     const incSh = payload.shiwake && typeof payload.shiwake === "object" ? payload.shiwake : null;
@@ -1262,17 +1463,17 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     数値整形・小澤先生メンターユーティリティ
+     数値整形・カーソル維持・小澤先生メンターユーティリティ
      ========================================================= */
   formatScoreLabel(score, total, rate) {
-    return `${score}/${total}点(${rate}%)`;
+    return `${score}/${total}点(${formatRateText(rate)})`;
   },
 
   formatNumber(num) {
     if (num === null || num === undefined || num === "") return "";
     const n = Number(num);
     if (Number.isNaN(n)) return "";
-    return n.toLocaleString("ja-JP");
+    return n.toLocaleString("ja-JP", { maximumFractionDigits: 6 });
   },
 
   formatCurrencyInput(raw) {
@@ -1302,10 +1503,33 @@ window.AppCommon = {
     return (isNeg ? "-" : "") + clean;
   },
 
+  applyDecimalFormatWithCaret(inputEl) {
+    const oldVal = inputEl.value;
+    const selStart = inputEl.selectionStart ?? oldVal.length;
+    const formatted = this.formatDecimalInput(oldVal);
+    if (formatted === oldVal) return;
+    const diff = oldVal.length - formatted.length;
+    inputEl.value = formatted;
+    const nextPos = Math.max(0, Math.min(formatted.length, selStart - diff));
+    try {
+      inputEl.setSelectionRange(nextPos, nextPos);
+    } catch {}
+  },
+
+  toggleDecimalSign(inputEl) {
+    const cur = this.formatDecimalInput(inputEl.value);
+    if (cur.startsWith("-")) {
+      inputEl.value = cur.slice(1);
+    } else {
+      inputEl.value = "-" + cur;
+    }
+    inputEl.focus();
+  },
+
   updateInputFontScale(inputEl) {
     const len = inputEl.value.length;
-    inputEl.classList.toggle("is-long", len >= 8 && len <= 10);
-    inputEl.classList.toggle("is-xlong", len >= 11);
+    inputEl.classList.toggle("is-long", len >= 7 && len <= 9);
+    inputEl.classList.toggle("is-xlong", len >= 10);
   },
 
   applyCurrencyFormatWithCaret(inputEl) {
@@ -1355,8 +1579,10 @@ window.AppCommon = {
     imgEl.src = OZAWA_IMG_PATHS[safeMood];
   },
 
-  getOzawaGradeFeedback(rate) {
-    if (rate === 100) {
+  getOzawaGradeFeedback(correctCount, totalCount) {
+    const isPerfect = totalCount > 0 && correctCount === totalCount;
+    const passed = isPassScore(correctCount, totalCount);
+    if (isPerfect) {
       return {
         passed: true,
         judgeLabel: "満点合格！",
@@ -1364,7 +1590,7 @@ window.AppCommon = {
         text: "満点だ！素晴らしいね。仕訳から精算表への転記まで完璧に理解できているよ。事後テストもこの調子でいこう！",
       };
     }
-    if (rate >= PASS_RATE) {
+    if (passed) {
       return {
         passed: true,
         judgeLabel: "合格（70%以上）",

@@ -115,7 +115,7 @@ function renderSeisanPanel(se) {
         const chips = r.attempts
           .map(
             (a) =>
-              `<span class="attempt-chip">${a.attemptNo}回目: ${a.accuracyRate}% / 解答${window.AppCommon.formatDuration(a.solveSec)} / 確認${window.AppCommon.formatDuration(a.reviewSec)}</span>`
+              `<span class="attempt-chip">${a.attemptNo}回目: ${window.AppCommon.formatRateText(a.accuracyRate)} / 解答${window.AppCommon.formatDuration(a.solveSec)} / 確認${window.AppCommon.formatDuration(a.reviewSec)}</span>`
           )
           .join("");
         return `
@@ -123,9 +123,9 @@ function renderSeisanPanel(se) {
             <td><strong>${escapeHtml(r.problemTitle)}</strong></td>
             <td class="num">${r.attemptCount}回</td>
             <td class="num"><strong>${r.validJournalEquiv}</strong> (${r.validAttemptCount}回)</td>
-            <td class="num">${r.firstRate}%</td>
-            <td class="num">${r.latestRate}%</td>
-            <td class="num"><strong>${r.bestRate}%</strong></td>
+            <td class="num">${window.AppCommon.formatRateText(r.firstRate)}</td>
+            <td class="num">${window.AppCommon.formatRateText(r.latestRate)}</td>
+            <td class="num"><strong>${window.AppCommon.formatRateText(r.bestRate)}</strong></td>
             <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct)}</td>
             <td class="num">${window.AppCommon.formatDurationDelta(r.timeDiffSec)}</td>
             <td><div class="attempt-chip-list">${chips}</div></td>
@@ -135,6 +135,7 @@ function renderSeisanPanel(se) {
       .join("");
 
     tableHtml = `
+      <p class="table-scroll-note">※表は左右にスクロールできます</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -233,8 +234,9 @@ function renderShiwakePanel(sh) {
             <td><strong>${escapeHtml(r.problemId)}</strong></td>
             <td>${escapeHtml(r.chapterName || "—")}</td>
             <td class="num">${r.attemptCount}回</td>
-            <td class="num">${r.firstRate}%</td>
-            <td class="num">${r.latestRate}%</td>
+            <td class="num"><strong>${r.validJournalEquiv}</strong> (${r.validAttemptCount}回)</td>
+            <td class="num">${window.AppCommon.formatRateText(r.firstRate)}</td>
+            <td class="num">${window.AppCommon.formatRateText(r.latestRate)}</td>
             <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct)}</td>
             <td><div class="attempt-chip-list">${chips}</div></td>
           </tr>
@@ -242,6 +244,7 @@ function renderShiwakePanel(sh) {
       })
       .join("");
     tableHtml = `
+      <p class="table-scroll-note">※表は左右にスクロールできます</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -249,6 +252,7 @@ function renderShiwakePanel(sh) {
               <th>問題ID</th>
               <th>章</th>
               <th class="num">回数</th>
+              <th class="num">有効(換算)</th>
               <th class="num">初回</th>
               <th class="num">最新</th>
               <th class="num">伸び</th>
@@ -354,6 +358,7 @@ function renderKeieiPanel(ke) {
       })
       .join("");
     tableHtml = `
+      <p class="table-scroll-note">※表は左右にスクロールできます</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -532,9 +537,14 @@ el.importBackupFile.addEventListener("change", (e) => {
 function checkHashSyncImport() {
   const hash = window.location.hash || "";
   if (!hash.startsWith("#sync=")) return;
-  const code = decodeURIComponent(hash.slice("#sync=".length));
-  // Clear hash immediately so reload won't re-prompt
   history.replaceState(null, "", window.location.pathname + window.location.search);
+  let code = "";
+  try {
+    code = decodeURIComponent(hash.slice("#sync=".length));
+  } catch {
+    alert("同期用URLが途中で切れているため読み込めませんでした。「同期コードをコピー」または「JSONファイル保存」をお試しください。");
+    return;
+  }
   const ok = confirm("別の端末から共有された学習記録を、この端末の記録と統合（マージ）しますか？\n（※現在の端末の記録は消えず、両方の履歴が合算されます）");
   if (!ok) return;
   try {
@@ -544,6 +554,10 @@ function checkHashSyncImport() {
     alert(`同期に失敗しました：${err.message}`);
   }
 }
+
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) renderAll();
+});
 
 async function init() {
   checkHashSyncImport();

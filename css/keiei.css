@@ -657,3 +657,32 @@
     height: 78px;
   }
 }
+
+/* iPhone等のテンキー（マイナスキー非搭載）でも負の数を簡単に入力できる±切替ボタン */
+.keiei-sign-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 52px;
+  border: 2px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--sky-soft);
+  color: var(--navy);
+  font-size: 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.keiei-sign-btn:hover:not(:disabled) {
+  background: var(--sky);
+  border-color: var(--blue);
+}
+
+.keiei-sign-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

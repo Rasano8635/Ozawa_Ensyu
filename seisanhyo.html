@@ -74,10 +74,13 @@
         </div>
       </div>
 
-      <!-- 30秒無操作 一時停止バナー -->
+      <!-- 30秒無操作 一時停止バナー（固定オーバーレイ：レイアウトズレなし） -->
       <div id="idle-pause-banner" class="idle-pause-banner hidden" role="status" aria-live="polite">
-        <span>⏸ 30秒以上操作がないため、時間計測を一時停止しています</span>
-        <small>画面をタップ・スクロール・入力すると自動で再開します</small>
+        <div class="idle-pause-text">
+          <span>⏸ 30秒以上操作がないため、時間計測を停止しています</span>
+          <small>画面のクリック・入力・ホイール操作、または右のボタンで計測を再開します</small>
+        </div>
+        <button type="button" id="resume-timer-btn" class="btn-resume-timer">▶ 計測を再開</button>
       </div>
 
       <!-- 採点結果バナー＋小澤先生フィードバック -->
