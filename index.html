@@ -78,11 +78,11 @@
           </div>
           <h3>経営分析 演習</h3>
           <p class="module-desc">
-            エノモト・ツルハHD・ニチコン・日本トムソンの有価証券報告書を使って、財務指標の計算演習（全43テーマ）に取り組めます。
+            エノモト・ツルハHD・ニチコン・日本トムソンの有価証券報告書を使って、財務指標の計算演習（全42テーマ）に取り組めます。
           </p>
         </div>
         <div class="module-stats" id="home-keiei-stats">
-          <span>収録：4社・169問</span>
+          <span>収録：4社・168問</span>
           <span>延べ回答：0問</span>
         </div>
         <div>
@@ -159,6 +159,7 @@
       const mini = document.getElementById("home-overall-mini");
       if (mini) {
         mini.innerHTML =
+          `<span>有効解答(仕訳換算)：${all.totalValidJournalEquiv}</span>` +
           `<span>総回答：${all.totalAttempts}問</span>` +
           `<span>累積学習時間：${window.AppCommon.formatDuration(all.totalStudySec)}</span>`;
       }

@@ -1,10 +1,9 @@
 /**
- * 日商簿記3級 精算表演習ロジック (v7)
- * - 2フェーズタイマー：
- *   ① 解答時間（問題開始 → 採点ボタン押下）
- *   ② 解説確認時間（採点ボタン押下 → 「解答・解説を確認し終わった」ボタン押下）
- *   ※確認完了せずに次へ進む／戻る場合も、その時点までの解説確認時間を自動確定保存
- * - 階層メニュー対応（← 問題選択に戻る／簿記3級メニュー／トップメニュー）
+ * 日商簿記3級 精算表演習ロジック (v8)
+ * - 30秒無操作で自動一時停止する2フェーズ・アクティブタイマー（解答時間・解説確認時間とも適用）
+ * - 計測停止中はタイマーピル＋一時停止バナーで明確に通知（画面操作で即再開）
+ * - 有効解答数（仕訳換算）の判定・記録：
+ *   ① 必要な採点マスをすべて入力完了 AND ② 解答時間60秒(1分)以上 → 決算整理仕訳数(7〜12)を加算
  */
 
 const state = {
@@ -14,14 +13,13 @@ const state = {
   blankMap: new Map(),
   graded: false,
   inQuiz: false,
-  timerStartedAt: null,
-  timerIntervalId: null,
+
+  // ActiveTimer instances (30s idle auto-pause)
+  solveTimer: null,
+  reviewTimer: null,
   elapsedSec: 0,
-  // 解説確認（復習）フェーズ用
-  currentLogId: null,
-  reviewStartedAt: null,
-  reviewIntervalId: null,
   reviewSec: 0,
+  currentLogId: null,
   reviewCompleted: false,
   bypassUnloadWarning: false,
 };
@@ -38,6 +36,7 @@ const el = {
   totalProblemsCount: document.getElementById("total-problems-count"),
   totalAttemptsCount: document.getElementById("total-attempts-count"),
   coverageSummary: document.getElementById("coverage-summary"),
+  validEquivSummary: document.getElementById("valid-equiv-summary"),
   passedCount: document.getElementById("passed-count"),
   unpassedCount: document.getElementById("unpassed-count"),
   randomAllBtn: document.getElementById("random-all-btn"),
@@ -45,6 +44,7 @@ const el = {
   quizTitle: document.getElementById("quiz-title"),
   quizUnitBadge: document.getElementById("quiz-unit-badge"),
   quizTimerPill: document.getElementById("quiz-timer-pill"),
+  idlePauseBanner: document.getElementById("idle-pause-banner"),
   filledProgress: document.getElementById("filled-progress"),
   instructionText: document.getElementById("instruction-text"),
   adjList: document.getElementById("adj-list"),
@@ -55,6 +55,7 @@ const el = {
   resultJudgePill: document.getElementById("result-judge-pill"),
   resultScoreText: document.getElementById("result-score-text"),
   resultTimeBadge: document.getElementById("result-time-badge"),
+  resultValidPill: document.getElementById("result-valid-pill"),
   resultSubText: document.getElementById("result-sub-text"),
   resultMentorAvatar: document.getElementById("result-mentor-avatar"),
   resultMentorComment: document.getElementById("result-mentor-comment"),
@@ -82,9 +83,28 @@ const el = {
 
 const COLS = ["adj_dr", "adj_cr", "pl_dr", "pl_cr", "bs_dr", "bs_cr"];
 
-/* ---------- 2-Phase Timer Helpers ---------- */
-function renderTimerDisplay() {
-  if (state.graded && !state.reviewCompleted && state.reviewStartedAt !== null) {
+/* ---------- Active Timer Helpers (30s Idle Auto-Pause) ---------- */
+function renderTimerUI() {
+  const isReviewPhase = state.graded && !state.reviewCompleted && state.reviewTimer && state.reviewTimer.isRunning();
+  const isSolvePhase = state.inQuiz && !state.graded && state.solveTimer && state.solveTimer.isRunning();
+  const isPaused = (isSolvePhase && state.solveTimer.isPaused()) || (isReviewPhase && state.reviewTimer.isPaused());
+
+  el.idlePauseBanner.classList.toggle("hidden", !isPaused);
+  el.quizTimerPill.classList.toggle("is-paused", isPaused);
+
+  if (isPaused) {
+    el.quizTimerPill.classList.remove("is-reviewing", "is-stopped");
+    if (isReviewPhase) {
+      el.quizTimerPill.textContent =
+        `⏸ 計測停止中（操作で再開） 解答 ${window.AppCommon.formatDuration(state.elapsedSec)} ＋ 確認 ${window.AppCommon.formatDuration(state.reviewSec)}`;
+    } else {
+      el.quizTimerPill.textContent =
+        `⏸ 計測停止中（操作で再開） ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+    }
+    return;
+  }
+
+  if (isReviewPhase) {
     el.quizTimerPill.classList.remove("is-stopped");
     el.quizTimerPill.classList.add("is-reviewing");
     el.quizTimerPill.textContent =
@@ -101,72 +121,63 @@ function renderTimerDisplay() {
 }
 
 function stopAllTimers() {
-  if (state.timerIntervalId !== null) {
-    clearInterval(state.timerIntervalId);
-    state.timerIntervalId = null;
+  if (state.solveTimer) {
+    state.elapsedSec = state.solveTimer.stop();
   }
-  if (state.reviewIntervalId !== null) {
-    clearInterval(state.reviewIntervalId);
-    state.reviewIntervalId = null;
+  if (state.reviewTimer) {
+    state.reviewSec = state.reviewTimer.stop();
+  }
+  el.idlePauseBanner.classList.add("hidden");
+  el.quizTimerPill.classList.remove("is-paused");
+}
+
+function initTimers() {
+  if (!state.solveTimer) {
+    state.solveTimer = window.AppCommon.createActiveTimer({
+      onChange: ({ sec }) => {
+        state.elapsedSec = sec;
+        renderTimerUI();
+      },
+    });
+  }
+  if (!state.reviewTimer) {
+    state.reviewTimer = window.AppCommon.createActiveTimer({
+      onChange: ({ sec }) => {
+        state.reviewSec = sec;
+        renderTimerUI();
+      },
+    });
   }
 }
 
-function startSolveTimer() {
+function startSolvePhase() {
+  initTimers();
   stopAllTimers();
-  state.timerStartedAt = Date.now();
   state.elapsedSec = 0;
-  state.reviewStartedAt = null;
   state.reviewSec = 0;
   state.reviewCompleted = false;
   state.currentLogId = null;
-  renderTimerDisplay();
-
-  state.timerIntervalId = setInterval(() => {
-    if (!state.timerStartedAt) return;
-    state.elapsedSec = Math.floor((Date.now() - state.timerStartedAt) / 1000);
-    renderTimerDisplay();
-  }, 500);
+  state.solveTimer.start(true);
+  renderTimerUI();
 }
 
-function stopSolveTimer() {
-  if (state.timerStartedAt !== null && state.timerIntervalId !== null) {
-    state.elapsedSec = Math.floor((Date.now() - state.timerStartedAt) / 1000);
-  }
-  if (state.timerIntervalId !== null) {
-    clearInterval(state.timerIntervalId);
-    state.timerIntervalId = null;
-  }
-  state.timerStartedAt = null;
-}
-
-function startReviewTimer() {
-  if (state.reviewIntervalId !== null) clearInterval(state.reviewIntervalId);
-  state.reviewStartedAt = Date.now();
+function startReviewPhase() {
+  initTimers();
   state.reviewSec = 0;
   state.reviewCompleted = false;
-  renderTimerDisplay();
-
-  state.reviewIntervalId = setInterval(() => {
-    if (!state.reviewStartedAt) return;
-    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
-    renderTimerDisplay();
-  }, 500);
+  state.reviewTimer.start(true);
+  renderTimerUI();
 }
 
 function finalizeReview(explicit = true) {
   if (!state.graded || state.reviewCompleted || !state.currentLogId) return;
-  if (state.reviewStartedAt !== null) {
-    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
+  if (state.reviewTimer) {
+    state.reviewSec = state.reviewTimer.stop();
   }
-  if (state.reviewIntervalId !== null) {
-    clearInterval(state.reviewIntervalId);
-    state.reviewIntervalId = null;
-  }
-  state.reviewStartedAt = null;
   state.reviewCompleted = true;
 
   window.AppCommon.finishStudyReview(state.currentLogId, state.reviewSec);
-  renderTimerDisplay();
+  renderTimerUI();
 
   if (explicit && el.reviewConfirmBox) {
     const totalSec = state.elapsedSec + state.reviewSec;
@@ -292,7 +303,7 @@ function renderListScreen() {
         ${statusBadge}
       </div>
       <div class="problem-meta">
-        <span>決算整理：${prob.adjustments.length}問</span>
+        <span>決算整理：${prob.adjustments.length}問（仕訳換算）</span>
         <span>入力：${blanks.size}マス（単位：${escapeHtml(prob.unit)}）</span>
       </div>
       <div class="score-records">
@@ -314,6 +325,7 @@ function renderListScreen() {
   el.totalProblemsCount.textContent = state.problems.length;
   el.totalAttemptsCount.textContent = analytics.totalAttempts;
   el.coverageSummary.textContent = `${analytics.uniqueSolved} / ${analytics.totalProblems}問（${analytics.coverageRate.toFixed(1)}%）`;
+  el.validEquivSummary.textContent = `${analytics.validJournalEquiv}（有効 ${analytics.validCount}回）`;
   el.passedCount.textContent = passed;
   el.unpassedCount.textContent = state.problems.length - passed;
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -357,10 +369,9 @@ function startProblem(index) {
   el.gradeBtn.textContent = "採点して解説を見る";
   el.resetBtn.disabled = false;
 
-  // 解説確認ボックスの初期化
   el.reviewConfirmBox.classList.remove("is-done");
   el.reviewConfirmText.textContent =
-    "解答・解説を確認しています（確認時間も累積学習時間として計測中）。確認が終わったら右のボタンを押してください。";
+    "解答・解説を確認しています（確認時間も累積学習時間として計測中／30秒無操作で自動停止）。確認が終わったら右のボタンを押してください。";
   el.finishReviewBtn.disabled = false;
   el.finishReviewBtn.textContent = "✅ 解答・解説を確認し終わった";
 
@@ -371,7 +382,7 @@ function startProblem(index) {
 
   renderWorksheetTable(prob);
   updateFilledProgress();
-  startSolveTimer();
+  startSolvePhase();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -544,7 +555,7 @@ function renderWorksheetTable(prob) {
 
 function getGradedInputStats() {
   const inputs = Array.from(el.wsTableBody.querySelectorAll(".graded-input"));
-  const filled = inputs.filter((i) => i.value.trim() !== "").length;
+  const filled = inputs.filter((i) => window.AppCommon.parseCurrencyInput(i.value) !== null).length;
   return { inputs, filled, total: inputs.length };
 }
 
@@ -559,13 +570,17 @@ function gradeCurrentProblem() {
   const { inputs, filled, total } = getGradedInputStats();
   const unfilled = total - filled;
   if (unfilled > 0) {
-    const ok = confirm(`まだ未入力の採点マスが ${unfilled} 個あります。このまま採点して解説を見ますか？`);
+    const ok = confirm(`まだ未入力の採点マスが ${unfilled} 個あります。このまま採点して解説を見ますか？\n（※全マス入力完了でない場合、有効解答数（仕訳換算）のカウント対象外になります）`);
     if (!ok) return;
   }
 
-  stopSolveTimer();
+  // Stop solve timer and lock active solving seconds
+  if (state.solveTimer) {
+    state.elapsedSec = state.solveTimer.stop();
+  }
   state.graded = true;
   const prob = state.currentProblem;
+  const allFieldsFilled = unfilled === 0;
   let correctCount = 0;
 
   inputs.forEach((inp) => {
@@ -616,9 +631,14 @@ function gradeCurrentProblem() {
     prob.title,
     correctCount,
     total,
-    state.elapsedSec
+    state.elapsedSec,
+    {
+      allFieldsFilled,
+      adjustmentCount: prob.adjustments.length,
+    }
   );
   const rec = saved.record;
+  const log = saved.log;
   state.currentLogId = saved.logId;
 
   const feedback = window.AppCommon.getOzawaGradeFeedback(rate);
@@ -628,6 +648,17 @@ function gradeCurrentProblem() {
   el.resultJudgePill.textContent = feedback.judgeLabel;
   el.resultScoreText.textContent = `${correctCount} / ${total}点（${rate}%）`;
   el.resultTimeBadge.textContent = `⏱ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+
+  el.resultValidPill.classList.remove("is-valid", "is-invalid");
+  if (log.isValidAnswer) {
+    el.resultValidPill.classList.add("is-valid");
+    el.resultValidPill.textContent = `有効解答（仕訳換算）+${log.validJournalEquiv}`;
+  } else {
+    el.resultValidPill.classList.add("is-invalid");
+    const reasonStr = (log.invalidReasons || []).join("・");
+    el.resultValidPill.textContent = `有効解答対象外（${reasonStr || "条件未達"}）`;
+  }
+
   el.resultSubText.textContent =
     `過去最高：${window.AppCommon.formatScoreLabel(rec.bestScore, rec.bestTotal, rec.bestRate)} / ${window.AppCommon.formatDuration(rec.bestTimeSec)}（演習 ${rec.attempts}回目）`;
 
@@ -641,8 +672,7 @@ function gradeCurrentProblem() {
   renderExplanations(prob);
   el.explainSection.classList.remove("hidden");
 
-  // 解説確認時間の計測を開始
-  startReviewTimer();
+  startReviewPhase();
   el.resultBanner.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 

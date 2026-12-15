@@ -50,6 +50,8 @@
           <span>・</span>
           <span>網羅率：<strong id="coverage-summary">0 / 30問（0.0%）</strong></span>
           <span>・</span>
+          <span>有効解答（仕訳換算）：<strong id="valid-equiv-summary">0</strong></span>
+          <span>・</span>
           <span>合格済み：<strong id="passed-count">0</strong> 問</span>
           <span>・</span>
           <span>未合格：<strong id="unpassed-count">0</strong> 問</span>
@@ -72,6 +74,12 @@
         </div>
       </div>
 
+      <!-- 30秒無操作 一時停止バナー -->
+      <div id="idle-pause-banner" class="idle-pause-banner hidden" role="status" aria-live="polite">
+        <span>⏸ 30秒以上操作がないため、時間計測を一時停止しています</span>
+        <small>画面をタップ・スクロール・入力すると自動で再開します</small>
+      </div>
+
       <!-- 採点結果バナー＋小澤先生フィードバック -->
       <div id="result-banner" class="result-banner hidden">
         <div class="result-top-row">
@@ -80,6 +88,7 @@
               <span id="result-judge-pill" class="result-judge-pill">合格</span>
               <span id="result-score-text" class="result-score-big">0 / 0点（0%）</span>
               <span id="result-time-badge" class="result-time-badge">⏱ 00分00秒</span>
+              <span id="result-valid-pill" class="valid-status-pill is-valid"></span>
             </div>
             <div id="result-sub-text" class="result-sub"></div>
           </div>

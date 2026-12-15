@@ -1,40 +1,36 @@
 /**
- * 経営分析演習ロジック (v7)
- * - モード1：問題一覧から選択（1問すぐ開始／複数チェックで連続演習）
- * - モード2：章・全体からランダム出題（1問／問題数指定で連続演習）
- * - 企業は完全ランダム決定（連続演習のターン中は1社に固定）
- * - 解答前に必ず「対象企業の有価証券報告書を準備してください」画面を表示
- * - 正誤判定は表示せず、「あなたの解答」「模範解答」「途中式」を並べて表示
- * - 2フェーズタイマー：解答時間（開始→解答送信）＋解説確認時間（解答送信→確認完了ボタン）
+ * 経営分析演習ロジック (v8)
+ * - 4社 × 42テーマ ＝ 168問（ツルハコード E03464 対応）
+ * - 30秒無操作で自動一時停止する2フェーズ・アクティブタイマー（解答時間・解説確認時間とも適用）
+ * - 計測停止中はタイマーピル＋一時停止バナーで明示（画面操作で即再開）
+ * - 企業は完全ランダム決定（連続演習ターン中は1社固定）・解答前に有価証券報告書準備画面を表示
+ * - 正誤非表示で「あなたの解答」「模範解答」「途中式」を比較表示
  */
 
 const state = {
   companies: [],
   templates: [],
   questions: [],
-  questionMap: new Map(), // `${company_id}_${qid}` -> question obj
+  questionMap: new Map(),
 
-  setupMode: "list", // "list" | "random"
+  setupMode: "list",
   activeChapterFilter: "all",
   selectedQids: new Set(),
   randomChapters: new Set(),
   lastConfig: null,
 
-  // Active Turn State
-  phase: "setup", // "setup" | "prep" | "quiz" | "summary"
+  phase: "setup",
   turnCompany: null,
-  turnQueue: [], // array of question objects
+  turnQueue: [],
   turnIdx: 0,
-  turnRecords: [], // summary per turn
+  turnRecords: [],
 
-  // Per-question timer state
   answered: false,
   currentLogId: null,
-  solveStartedAt: null,
+  solveTimer: null,
+  reviewTimer: null,
   solveSec: 0,
-  reviewStartedAt: null,
   reviewSec: 0,
-  timerIntervalId: null,
   bypassUnloadWarning: false,
 };
 
@@ -71,7 +67,6 @@ const el = {
   randomUseMaxBtn: document.getElementById("random-use-max-btn"),
   startRandomBtn: document.getElementById("start-random-btn"),
 
-  // Prep screen
   prepCodeBadge: document.getElementById("prep-code-badge"),
   prepCompanyName: document.getElementById("prep-company-name"),
   prepCompanyPeriod: document.getElementById("prep-company-period"),
@@ -80,10 +75,10 @@ const el = {
   prepStartBtn: document.getElementById("prep-start-btn"),
   prepBackBtn: document.getElementById("prep-back-btn"),
 
-  // Quiz screen
   quizCompanyLabel: document.getElementById("quiz-company-label"),
   quizProgressBadge: document.getElementById("quiz-progress-badge"),
   quizTimerPill: document.getElementById("quiz-timer-pill"),
+  idlePauseBanner: document.getElementById("keiei-idle-pause-banner"),
   quizChapterBadge: document.getElementById("quiz-chapter-badge"),
   quizQidBadge: document.getElementById("quiz-qid-badge"),
   quizQuestionText: document.getElementById("quiz-question-text"),
@@ -97,7 +92,6 @@ const el = {
   revealFormulaText: document.getElementById("reveal-formula-text"),
   confirmReviewBtn: document.getElementById("confirm-review-btn"),
 
-  // Summary screen
   summaryCompanyTitle: document.getElementById("summary-company-title"),
   summaryMentorAvatar: document.getElementById("summary-mentor-avatar"),
   summaryMentorText: document.getElementById("summary-mentor-text"),
@@ -127,15 +121,53 @@ function shuffle(arr) {
   return a;
 }
 
-/* ---------- Timer Management ---------- */
-function stopTimer() {
-  if (state.timerIntervalId !== null) {
-    clearInterval(state.timerIntervalId);
-    state.timerIntervalId = null;
+/* ---------- Active Timer Management (30s Idle Auto-Pause) ---------- */
+function initTimers() {
+  if (!state.solveTimer) {
+    state.solveTimer = window.AppCommon.createActiveTimer({
+      onChange: ({ sec }) => {
+        state.solveSec = sec;
+        renderTimerUI();
+      },
+    });
+  }
+  if (!state.reviewTimer) {
+    state.reviewTimer = window.AppCommon.createActiveTimer({
+      onChange: ({ sec }) => {
+        state.reviewSec = sec;
+        renderTimerUI();
+      },
+    });
   }
 }
 
-function renderTimer() {
+function stopAllTimers() {
+  if (state.solveTimer) state.solveSec = state.solveTimer.stop();
+  if (state.reviewTimer) state.reviewSec = state.reviewTimer.stop();
+  el.idlePauseBanner.classList.add("hidden");
+  el.quizTimerPill.classList.remove("is-paused");
+}
+
+function renderTimerUI() {
+  const isSolveRunning = state.phase === "quiz" && !state.answered && state.solveTimer && state.solveTimer.isRunning();
+  const isReviewRunning = state.phase === "quiz" && state.answered && state.reviewTimer && state.reviewTimer.isRunning();
+  const isPaused = (isSolveRunning && state.solveTimer.isPaused()) || (isReviewRunning && state.reviewTimer.isPaused());
+
+  el.idlePauseBanner.classList.toggle("hidden", !isPaused);
+  el.quizTimerPill.classList.toggle("is-paused", isPaused);
+
+  if (isPaused) {
+    el.quizTimerPill.classList.remove("is-reviewing");
+    if (state.answered) {
+      el.quizTimerPill.textContent =
+        `⏸ 計測停止中（操作で再開） 解答 ${window.AppCommon.formatDuration(state.solveSec)} ＋ 確認 ${window.AppCommon.formatDuration(state.reviewSec)}`;
+    } else {
+      el.quizTimerPill.textContent =
+        `⏸ 計測停止中（操作で再開） ${window.AppCommon.formatDuration(state.solveSec)}`;
+    }
+    return;
+  }
+
   if (!state.answered) {
     el.quizTimerPill.classList.remove("is-reviewing");
     el.quizTimerPill.textContent = `⏱ ${window.AppCommon.formatDuration(state.solveSec)}`;
@@ -147,40 +179,24 @@ function renderTimer() {
 }
 
 function startSolvePhaseTimer() {
-  stopTimer();
-  state.solveStartedAt = Date.now();
+  initTimers();
+  stopAllTimers();
   state.solveSec = 0;
-  state.reviewStartedAt = null;
   state.reviewSec = 0;
-  renderTimer();
-  state.timerIntervalId = setInterval(() => {
-    if (!state.solveStartedAt) return;
-    state.solveSec = Math.floor((Date.now() - state.solveStartedAt) / 1000);
-    renderTimer();
-  }, 500);
+  state.solveTimer.start(true);
+  renderTimerUI();
 }
 
 function startReviewPhaseTimer() {
-  if (state.solveStartedAt !== null) {
-    state.solveSec = Math.floor((Date.now() - state.solveStartedAt) / 1000);
-  }
-  stopTimer();
-  state.solveStartedAt = null;
-  state.reviewStartedAt = Date.now();
+  initTimers();
   state.reviewSec = 0;
-  renderTimer();
-  state.timerIntervalId = setInterval(() => {
-    if (!state.reviewStartedAt) return;
-    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
-    renderTimer();
-  }, 500);
+  state.reviewTimer.start(true);
+  renderTimerUI();
 }
 
 function finalizeCurrentReviewIfPending() {
-  if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewStartedAt !== null) {
-    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
-    stopTimer();
-    state.reviewStartedAt = null;
+  if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewTimer && state.reviewTimer.isRunning()) {
+    state.reviewSec = state.reviewTimer.stop();
     window.AppCommon.finishStudyReview(state.currentLogId, state.reviewSec);
     state.currentLogId = null;
   }
@@ -203,6 +219,7 @@ function showScreen(phase) {
   el.quizScreen.classList.toggle("hidden", phase !== "quiz");
   el.summaryScreen.classList.toggle("hidden", phase !== "summary");
   el.headerBackSetupBtn.classList.toggle("hidden", phase === "setup");
+  if (phase !== "quiz") el.idlePauseBanner.classList.add("hidden");
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -378,10 +395,9 @@ function updateRandomAvailability() {
   el.startRandomBtn.disabled = false;
 }
 
-/* ---------- Prepare Turn (Fix 1 Random Company + Show 準備画面) ---------- */
+/* ---------- Prepare Turn ---------- */
 function prepareTurnFromQids(qids, config) {
   if (!qids || !qids.length) return;
-  // 選択された全問題を持つ企業の中から完全ランダムに1社を選ぶ（例：14章が含まれる場合は対応する3社から抽選）
   const eligibleCompanies = state.companies.filter((comp) =>
     qids.every((qid) => state.questionMap.has(`${comp.id}_${qid}`))
   );
@@ -389,7 +405,6 @@ function prepareTurnFromQids(qids, config) {
     alert("選択された問題の組み合わせに対応する企業データが見つかりませんでした。");
     return;
   }
-
   const chosenCompany = eligibleCompanies[Math.floor(Math.random() * eligibleCompanies.length)];
   const queue = qids.map((qid) => state.questionMap.get(`${chosenCompany.id}_${qid}`));
   openPrepScreen(chosenCompany, queue, config);
@@ -400,7 +415,6 @@ function prepareTurnRandom(countOverride = null) {
   if (!chapters.length) return;
   const reqCount = countOverride || parseInt(el.randomCountInput.value, 10) || 1;
 
-  // 指定章の問題を1問以上持つ企業から完全ランダムに1社選ぶ（要求問題数を満たせる企業を優先）
   const candidatesWithEnough = state.companies.filter((comp) => {
     const cnt = state.questions.filter(
       (q) => q.company_id === comp.id && state.randomChapters.has(q.chapter_no)
@@ -488,16 +502,14 @@ function submitCurrentAnswer() {
     if (!ok) return;
   }
 
-  // Stop solve timer & capture solveSec
-  if (state.solveStartedAt !== null) {
-    state.solveSec = Math.floor((Date.now() - state.solveStartedAt) / 1000);
+  if (state.solveTimer) {
+    state.solveSec = state.solveTimer.stop();
   }
   state.answered = true;
   el.quizAnswerInput.disabled = true;
   el.submitAnswerBtn.disabled = true;
   el.submitAnswerBtn.textContent = "回答送信済み（下で解答と途中式を確認）";
 
-  // Record attempt (+1 count on answer submission!)
   const logId = window.AppCommon.recordKeieiAnswer({
     uid: q.uid,
     qid: q.qid,
@@ -511,7 +523,6 @@ function submitCurrentAnswer() {
   });
   state.currentLogId = logId;
 
-  // 正誤は一切表示せず、回答者の解答・模範解答・途中式を並べて表示
   const unitSuffix = q.unit ? ` ${q.unit}` : "";
   el.revealUserVal.textContent = rawVal !== "" ? `${rawVal}${unitSuffix}` : "（未入力）";
   el.revealModelVal.textContent = `${window.AppCommon.formatNumber(q.answer)}${unitSuffix}`;
@@ -532,11 +543,9 @@ function confirmReviewAndProceed() {
   const q = state.turnQueue[state.turnIdx];
   const userAns = el.quizAnswerInput.value;
 
-  if (state.reviewStartedAt !== null) {
-    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
+  if (state.reviewTimer) {
+    state.reviewSec = state.reviewTimer.stop();
   }
-  stopTimer();
-  state.reviewStartedAt = null;
 
   if (state.currentLogId) {
     window.AppCommon.finishStudyReview(state.currentLogId, state.reviewSec);
@@ -564,7 +573,7 @@ function confirmReviewAndProceed() {
 }
 
 function openSummaryScreen() {
-  stopTimer();
+  stopAllTimers();
   const totalSolve = state.turnRecords.reduce((a, r) => a + r.solveSec, 0);
   const totalReview = state.turnRecords.reduce((a, r) => a + r.reviewSec, 0);
   const totalStudy = totalSolve + totalReview;
@@ -604,7 +613,7 @@ function openSummaryScreen() {
 function returnToSetup() {
   if (!confirmLeaveWhileSolving()) return;
   finalizeCurrentReviewIfPending();
-  stopTimer();
+  stopAllTimers();
   refreshSetupHeaderStats();
   renderTemplateList();
   showScreen("setup");
@@ -705,7 +714,7 @@ function navigateHome(e) {
   if (e) e.preventDefault();
   if (!confirmLeaveWhileSolving()) return;
   finalizeCurrentReviewIfPending();
-  stopTimer();
+  stopAllTimers();
   state.bypassUnloadWarning = true;
   window.location.href = "index.html";
 }

@@ -1,10 +1,12 @@
 /**
- * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v7)
- * - 精算表・仕訳・経営分析の統一学習ログ（回答送信時に+1、解説確認完了で復習時間加算）
- * - 累積学習時間（解答時間＋解説確認時間に厳密限定）
- * - 同一問題の試行別履歴（1回目・2回目…の解答時間・正答率）＆伸び率算出
- * - CSV出力（詳細生ログCSV・伸び率サマリーCSV）＆ワンタップコピー
- * - PC⇄スマホ学習記録連携（重複排除マージ同期コード／同期URL／JSONファイル）
+ * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v8)
+ * - 重回帰分析用「有効解答数（仕訳換算）」の自動判定・記録
+ *   ・仕訳：1問＝1（全解答欄入力完了 ＆ 解答時間5秒以上）
+ *   ・精算表：1問＝決算整理仕訳数(7〜12)（全採点マス入力完了 ＆ 解答時間60秒以上）
+ *   ・反復解答も条件を満たせば毎回数える／正誤不問
+ * - 30秒無操作（およびタブ非表示）で自動一時停止するアクティブタイマー（解答時間・解説確認時間の両方に適用）
+ * - 同一問題の試行別履歴（正答率・解答時間・解説確認時間）＆伸び率算出・CSV出力
+ * - PC⇄スマホ重複排除マージ同期
  */
 
 const SEISANHYO_PROGRESS_KEY = "ozawa_seminar_seisanhyo_prod_v1";
@@ -12,10 +14,16 @@ const SHIWAKE_ANALYTICS_KEY = "ozawa_seminar_shiwake_analytics_v1";
 const STUDY_LOGS_KEY = "ozawa_seminar_study_logs_v1";
 
 const PASS_RATE = 70;
+const IDLE_TIMEOUT_MS = 30000; // 30秒無操作で計測一時停止
+const VALID_MIN_SEC = {
+  shiwake: 5,
+  seisanhyo: 60,
+};
+
 const DEFAULT_SEISANHYO_TOTAL = 30;
 const DEFAULT_SHIWAKE_TOTAL = 300;
-const DEFAULT_KEIEI_TOTAL = 169;
-const DEFAULT_KEIEI_TEMPLATES = 43;
+const DEFAULT_KEIEI_TOTAL = 168;
+const DEFAULT_KEIEI_TEMPLATES = 42;
 
 const OZAWA_IMG_PATHS = {
   default: "./picture/ozawasensei/ozawa_default.png",
@@ -69,6 +77,8 @@ function csvEscape(val) {
 
 window.AppCommon = {
   PASS_RATE,
+  IDLE_TIMEOUT_MS,
+  VALID_MIN_SEC,
   DEFAULT_SEISANHYO_TOTAL,
   DEFAULT_SHIWAKE_TOTAL,
   DEFAULT_KEIEI_TOTAL,
@@ -101,6 +111,216 @@ window.AppCommon = {
   },
 
   /* =========================================================
+     30秒無操作で自動一時停止するアクティブタイマー
+     - 解答時間・解説確認時間の両方で共用
+     - 操作があれば即座に自動再開、バックグラウンド放置も加算しない
+     ========================================================= */
+  createActiveTimer({ idleMs = IDLE_TIMEOUT_MS, onChange } = {}) {
+    let running = false;
+    let paused = false;
+    let pauseReason = "";
+    let accumulatedMs = 0;
+    let lastTickAt = 0;
+    let lastActivityAt = 0;
+    let lastMouseMoveAt = 0;
+    let intervalId = null;
+    let listenersAttached = false;
+
+    const notify = () => {
+      if (typeof onChange === "function") {
+        onChange({
+          sec: Math.floor(accumulatedMs / 1000),
+          running,
+          paused,
+          reason: pauseReason,
+        });
+      }
+    };
+
+    const handleActivity = (e) => {
+      if (!running) return;
+      const now = Date.now();
+      if (e && e.type === "mousemove") {
+        if (now - lastMouseMoveAt < 300) return;
+        lastMouseMoveAt = now;
+      }
+      lastActivityAt = now;
+      if (paused && !document.hidden) {
+        paused = false;
+        pauseReason = "";
+        lastTickAt = now;
+        notify();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (!running) return;
+      const now = Date.now();
+      if (document.hidden) {
+        if (!paused) {
+          paused = true;
+          pauseReason = "hidden";
+          notify();
+        }
+      } else {
+        lastActivityAt = now;
+        lastTickAt = now;
+        if (paused) {
+          paused = false;
+          pauseReason = "";
+          notify();
+        }
+      }
+    };
+
+    const ACTIVITY_EVENTS = ["pointerdown", "keydown", "input", "scroll", "wheel", "touchstart", "mousemove"];
+
+    const attach = () => {
+      if (listenersAttached) return;
+      listenersAttached = true;
+      ACTIVITY_EVENTS.forEach((ev) => {
+        window.addEventListener(ev, handleActivity, { passive: true, capture: true });
+      });
+      document.addEventListener("visibilitychange", handleVisibility);
+    };
+
+    const detach = () => {
+      if (!listenersAttached) return;
+      listenersAttached = false;
+      ACTIVITY_EVENTS.forEach((ev) => {
+        window.removeEventListener(ev, handleActivity, { capture: true });
+      });
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+
+    const tick = () => {
+      if (!running) return;
+      const now = Date.now();
+      if (document.hidden) {
+        if (!paused) {
+          paused = true;
+          pauseReason = "hidden";
+          notify();
+        }
+        lastTickAt = now;
+        return;
+      }
+
+      if (now - lastActivityAt >= idleMs) {
+        if (!paused) {
+          paused = true;
+          pauseReason = "idle";
+          notify();
+        }
+        lastTickAt = now;
+        return;
+      }
+
+      if (!paused) {
+        const delta = Math.max(0, Math.min(now - lastTickAt, 1200));
+        accumulatedMs += delta;
+        lastTickAt = now;
+        notify();
+      } else {
+        lastTickAt = now;
+      }
+    };
+
+    return {
+      start(resetTime = true) {
+        if (resetTime) accumulatedMs = 0;
+        const now = Date.now();
+        running = true;
+        paused = false;
+        pauseReason = "";
+        lastActivityAt = now;
+        lastTickAt = now;
+        attach();
+        if (intervalId !== null) clearInterval(intervalId);
+        intervalId = setInterval(tick, 500);
+        notify();
+      },
+      stop() {
+        if (running && !paused && !document.hidden) {
+          const now = Date.now();
+          if (now - lastActivityAt < idleMs) {
+            accumulatedMs += Math.max(0, Math.min(now - lastTickAt, 1200));
+          }
+        }
+        running = false;
+        paused = false;
+        pauseReason = "";
+        if (intervalId !== null) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+        detach();
+        notify();
+        return Math.floor(accumulatedMs / 1000);
+      },
+      getSeconds() {
+        return Math.floor(accumulatedMs / 1000);
+      },
+      isPaused() {
+        return running && paused;
+      },
+      isRunning() {
+        return running;
+      },
+      destroy() {
+        this.stop();
+      },
+    };
+  },
+
+  /* =========================================================
+     有効解答数（仕訳換算）の判定ロジック
+     - 仕訳：全解答欄入力完了 ＆ 5秒以上 → 仕訳換算 1
+     - 精算表：全採点マス入力完了 ＆ 60秒以上 → 仕訳換算 = 決算整理仕訳数(7〜12)
+     - 正誤は不問／同じ問題の繰り返し解答も毎回数える
+     ========================================================= */
+  evaluateValidAnswer(subdomain, allFieldsFilled, solveSec, adjustmentCount = 1) {
+    const sec = Math.max(0, Math.floor(Number(solveSec) || 0));
+    const filled = Boolean(allFieldsFilled);
+
+    if (subdomain === "shiwake") {
+      const minSec = VALID_MIN_SEC.shiwake;
+      const reasons = [];
+      if (!filled) reasons.push("未入力欄あり");
+      if (sec < minSec) reasons.push(`解答時間${minSec}秒未満`);
+      const isValid = filled && sec >= minSec;
+      return {
+        isValid,
+        validJournalEquiv: isValid ? 1 : 0,
+        adjustmentCount: 1,
+        reasons,
+      };
+    }
+
+    if (subdomain === "seisanhyo") {
+      const minSec = VALID_MIN_SEC.seisanhyo;
+      const adjCnt = Math.max(1, Math.floor(Number(adjustmentCount) || 10));
+      const reasons = [];
+      if (!filled) reasons.push("未入力マスあり");
+      if (sec < minSec) reasons.push("解答時間1分未満");
+      const isValid = filled && sec >= minSec;
+      return {
+        isValid,
+        validJournalEquiv: isValid ? adjCnt : 0,
+        adjustmentCount: adjCnt,
+        reasons,
+      };
+    }
+
+    return {
+      isValid: false,
+      validJournalEquiv: 0,
+      adjustmentCount: 0,
+      reasons: [],
+    };
+  },
+
+  /* =========================================================
      統一詳細ログ（1行＝1回答送信試行）
      ========================================================= */
   getStudyLogs() {
@@ -115,14 +335,9 @@ window.AppCommon = {
   _saveStudyLogs(logs) {
     try {
       localStorage.setItem(STUDY_LOGS_KEY, JSON.stringify(logs));
-    } catch {
-      // ignore quota error
-    }
+    } catch {}
   },
 
-  /**
-   * 回答送信時に1試行を追加して logId を返す
-   */
   appendStudyLog(entry) {
     const logs = this.getStudyLogs();
     const prevCount = logs.filter(
@@ -131,6 +346,14 @@ window.AppCommon = {
 
     const solveSec = Math.max(0, Math.floor(Number(entry.solveSec) || 0));
     const reviewSec = Math.max(0, Math.floor(Number(entry.reviewSec) || 0));
+
+    const allFieldsFilled = entry.allFieldsFilled !== undefined ? Boolean(entry.allFieldsFilled) : true;
+    const evalRes = this.evaluateValidAnswer(
+      entry.subdomain,
+      allFieldsFilled,
+      solveSec,
+      entry.adjustmentCount
+    );
 
     const record = {
       logId: entry.logId || genLogId(),
@@ -153,6 +376,11 @@ window.AppCommon = {
       totalStudySec: solveSec + reviewSec,
       reviewCompleted: Boolean(entry.reviewCompleted),
       userAnswer: entry.userAnswer !== undefined ? String(entry.userAnswer) : "",
+      allFieldsFilled,
+      adjustmentCount: evalRes.adjustmentCount,
+      isValidAnswer: evalRes.isValid,
+      validJournalEquiv: evalRes.validJournalEquiv,
+      invalidReasons: evalRes.reasons,
     };
 
     logs.push(record);
@@ -160,9 +388,6 @@ window.AppCommon = {
     return record;
   },
 
-  /**
-   * 「解答・途中式（解説）を確認し終わった」ボタン押下時に復習時間を確定加算する
-   */
   finishStudyReview(logId, reviewSec) {
     if (!logId) return null;
     const logs = this.getStudyLogs();
@@ -177,7 +402,7 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     精算表の記録（一覧画面互換＋詳細ログ連動）
+     精算表の記録
      ========================================================= */
   getSeisanhyoProgress() {
     try {
@@ -187,7 +412,7 @@ window.AppCommon = {
     }
   },
 
-  saveSeisanhyoResult(problemId, problemTitle, correctCount, totalCount, elapsedSec) {
+  saveSeisanhyoResult(problemId, problemTitle, correctCount, totalCount, elapsedSec, opts = {}) {
     const progress = this.getSeisanhyoProgress();
     const rate = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
     const prev = progress[problemId];
@@ -235,7 +460,6 @@ window.AppCommon = {
       localStorage.setItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(progress));
     } catch {}
 
-    // 詳細履歴ログにも追記（解説確認時間は後で finishStudyReview で確定）
     const log = this.appendStudyLog({
       domain: "boki3",
       subdomain: "seisanhyo",
@@ -248,9 +472,11 @@ window.AppCommon = {
       solveSec: elapsedSec,
       reviewSec: 0,
       reviewCompleted: false,
+      allFieldsFilled: opts.allFieldsFilled !== undefined ? opts.allFieldsFilled : true,
+      adjustmentCount: opts.adjustmentCount || 10,
     });
 
-    return { record: progress[problemId], logId: log.logId };
+    return { record: progress[problemId], logId: log.logId, log };
   },
 
   /* =========================================================
@@ -286,9 +512,11 @@ window.AppCommon = {
   },
 
   /**
-   * 仕訳で回答送信時に呼ぶ。logId を返すので解説確認完了時に finishStudyReview(logId, reviewSec) を呼べる。
+   * 仕訳で回答送信時に呼ぶ。
+   * - allFieldsFilled=true かつ solveSec>=5 のとき有効解答数（仕訳換算）+1
+   * - 戻り値 logId を使い、解説確認終了時に finishStudyReview(logId, reviewSec) を呼ぶ
    */
-  recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false, solveSec = 0) {
+  recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false, solveSec = 0, allFieldsFilled = true) {
     if (!problemId) return null;
     const store = this._getRawShiwakeStore();
     store.totalAttempts += 1;
@@ -332,12 +560,14 @@ window.AppCommon = {
       solveSec,
       reviewSec: 0,
       reviewCompleted: false,
+      allFieldsFilled,
+      adjustmentCount: 1,
     });
     return log.logId;
   },
 
   /* =========================================================
-     経営分析の記録（正誤なし・回答送信時に+1＆解説確認時間加算）
+     経営分析の記録
      ========================================================= */
   recordKeieiAnswer({ uid, qid, companyId, companyName, chapterNo, chapterName, label, solveSec, userAnswer }) {
     const log = this.appendStudyLog({
@@ -357,13 +587,32 @@ window.AppCommon = {
       reviewSec: 0,
       reviewCompleted: false,
       userAnswer: userAnswer || "",
+      allFieldsFilled: String(userAnswer || "").trim() !== "",
+      adjustmentCount: 0,
     });
     return log.logId;
   },
 
   /* =========================================================
-     集計・伸び率計算エンジン
+     集計・伸び率・有効解答数（仕訳換算）計算エンジン
      ========================================================= */
+  _resolveLogValidEquiv(log) {
+    if (log.validJournalEquiv !== undefined && log.validJournalEquiv !== null) {
+      return {
+        isValid: Boolean(log.isValidAnswer),
+        equiv: Number(log.validJournalEquiv) || 0,
+      };
+    }
+    // v7以前のログに対する後方互換フォールバック
+    const evalRes = this.evaluateValidAnswer(
+      log.subdomain,
+      log.allFieldsFilled !== undefined ? log.allFieldsFilled : true,
+      log.solveSec,
+      log.adjustmentCount || (log.subdomain === "seisanhyo" ? 10 : 1)
+    );
+    return { isValid: evalRes.isValid, equiv: evalRes.validJournalEquiv };
+  },
+
   _buildProblemHistoryStats(logsForSubdomain) {
     const byProb = new Map();
     const sorted = [...logsForSubdomain].sort(
@@ -432,9 +681,19 @@ window.AppCommon = {
       const totalSolveSec = list.reduce((acc, x) => acc + (Number(x.solveSec) || 0), 0);
       const totalReviewSec = list.reduce((acc, x) => acc + (Number(x.reviewSec) || 0), 0);
 
+      let validAttemptCount = 0;
+      let validJournalEquiv = 0;
+      list.forEach((x) => {
+        const v = this._resolveLogValidEquiv(x);
+        if (v.isValid) validAttemptCount += 1;
+        validJournalEquiv += v.equiv;
+      });
+
       rows.push({
         ...item,
         attemptCount: list.length,
+        validAttemptCount,
+        validJournalEquiv,
         firstRate: hasRate ? first.accuracyRate : null,
         latestRate: hasRate ? latest.accuracyRate : null,
         bestRate,
@@ -495,10 +754,20 @@ window.AppCommon = {
       ? Math.round((logs.reduce((acc, l) => acc + (Number(l.accuracyRate) || 0), 0) / logs.length) * 10) / 10
       : null;
 
+    let validCount = 0;
+    let validJournalEquiv = 0;
+    logs.forEach((l) => {
+      const v = this._resolveLogValidEquiv(l);
+      if (v.isValid) validCount += 1;
+      validJournalEquiv += v.equiv;
+    });
+
     const { problemRows, repeatSummary } = this._buildProblemHistoryStats(logs);
 
     return {
       totalAttempts,
+      validCount,
+      validJournalEquiv,
       uniqueSolved,
       totalProblems: denom,
       coverageRate: calcRate1(uniqueSolved, denom),
@@ -538,10 +807,20 @@ window.AppCommon = {
       ? Math.round((logs.reduce((acc, l) => acc + (Number(l.accuracyRate) || 0), 0) / logs.length) * 10) / 10
       : null;
 
+    let validCount = 0;
+    let validJournalEquiv = 0;
+    logs.forEach((l) => {
+      const v = this._resolveLogValidEquiv(l);
+      if (v.isValid) validCount += 1;
+      validJournalEquiv += v.equiv;
+    });
+
     const { problemRows, repeatSummary } = this._buildProblemHistoryStats(logs);
 
     return {
       totalAttempts,
+      validCount,
+      validJournalEquiv,
       uniqueSolved,
       totalProblems,
       coverageRate: calcRate1(uniqueSolved, totalProblems),
@@ -650,6 +929,7 @@ window.AppCommon = {
       shiwake: sh,
       keiei: ke,
       totalAttempts: se.totalAttempts + sh.totalAttempts + ke.totalAttempts,
+      totalValidJournalEquiv: se.validJournalEquiv + sh.validJournalEquiv,
       totalSolveSec: se.totalSolveSec + sh.totalSolveSec + ke.totalSolveSec,
       totalReviewSec: se.totalReviewSec + sh.totalReviewSec + ke.totalReviewSec,
       totalStudySec: se.totalStudySec + sh.totalStudySec + ke.totalStudySec,
@@ -657,7 +937,7 @@ window.AppCommon = {
   },
 
   /* =========================================================
-     報告用テキスト・CSVエクスポート（T検定・回帰分析対応）
+     報告用テキスト・CSVエクスポート（重回帰分析・T検定対応）
      ========================================================= */
   buildAnalyticsReportText(counts = {}) {
     const all = this.getOverallAnalytics(counts);
@@ -665,15 +945,18 @@ window.AppCommon = {
     const lines = [
       "【OZAWA SEMINAR 学習記録サマリー】",
       `■ 全体累計`,
+      `・有効解答数（仕訳換算・簿記3級計）：${all.totalValidJournalEquiv}（仕訳 ${sh.validJournalEquiv} ＋ 精算表 ${se.validJournalEquiv}）`,
       `・総回答問題数：${all.totalAttempts}問`,
-      `・累積学習時間：${this.formatDuration(all.totalStudySec)}（解答 ${this.formatDuration(all.totalSolveSec)} ＋ 解説確認 ${this.formatDuration(all.totalReviewSec)}）`,
+      `・累積学習時間（30秒無操作停止込み）：${this.formatDuration(all.totalStudySec)}（解答 ${this.formatDuration(all.totalSolveSec)} ＋ 解説確認 ${this.formatDuration(all.totalReviewSec)}）`,
       "",
       `■ 日商簿記3級｜仕訳演習`,
+      `・有効解答数（仕訳換算）：${sh.validJournalEquiv}（有効 ${sh.validCount}回 ／ 全入力＆5秒以上）`,
       `・延べ回答数：${sh.totalAttempts}問`,
       `・網羅率：${sh.uniqueSolved} / ${sh.totalProblems}問（${sh.coverageRate.toFixed(1)}%）`,
       `・累積学習時間：${this.formatDuration(sh.totalStudySec)}`,
       "",
       `■ 日商簿記3級｜精算表演習`,
+      `・有効解答数（仕訳換算）：${se.validJournalEquiv}（有効 ${se.validCount}回 ／ 全入力＆1分以上）`,
       `・延べ回答数：${se.totalAttempts}問`,
       `・網羅率：${se.uniqueSolved} / ${se.totalProblems}問（${se.coverageRate.toFixed(1)}%）`,
       `・合格済み（70%以上）：${se.passedCount} / ${se.totalProblems}問`,
@@ -716,6 +999,10 @@ window.AppCommon = {
       "score",
       "max_score",
       "accuracy_rate",
+      "all_fields_filled",
+      "adjustment_count",
+      "is_valid_answer",
+      "valid_journal_equiv",
       "solve_sec",
       "review_sec",
       "total_study_sec",
@@ -723,6 +1010,7 @@ window.AppCommon = {
     ];
     const rows = [headers.join(",")];
     logs.forEach((l) => {
+      const v = this._resolveLogValidEquiv(l);
       rows.push(
         [
           l.logId,
@@ -739,6 +1027,10 @@ window.AppCommon = {
           l.score,
           l.maxScore,
           l.accuracyRate,
+          l.allFieldsFilled !== undefined ? (l.allFieldsFilled ? 1 : 0) : 1,
+          l.adjustmentCount !== undefined ? l.adjustmentCount : "",
+          v.isValid ? 1 : 0,
+          v.equiv,
           l.solveSec,
           l.reviewSec,
           l.totalStudySec,
@@ -758,6 +1050,8 @@ window.AppCommon = {
       "problem_id",
       "problem_title",
       "attempt_count",
+      "valid_attempt_count",
+      "valid_journal_equiv",
       "first_accuracy_rate",
       "latest_accuracy_rate",
       "best_accuracy_rate",
@@ -777,6 +1071,8 @@ window.AppCommon = {
             r.problemId,
             r.problemTitle,
             r.attemptCount,
+            r.validAttemptCount,
+            r.validJournalEquiv,
             r.firstRate,
             r.latestRate,
             r.bestRate,
@@ -813,9 +1109,6 @@ window.AppCommon = {
     return "OZAWA_SYNC_V1:" + utf8ToBase64(json);
   },
 
-  /**
-   * 同期コードまたはJSON文字列を読み込み、既存データと重複排除マージ（合算）する
-   */
   importAndMergeSyncData(rawText) {
     const trimmed = String(rawText || "").trim();
     if (!trimmed) throw new Error("同期コードが空です。");
@@ -834,7 +1127,6 @@ window.AppCommon = {
       throw new Error("読み込めないデータ形式です。");
     }
 
-    // 1. Merge detailed logs by logId (deduplicated)
     const currentLogs = this.getStudyLogs();
     const logMap = new Map();
     currentLogs.forEach((l) => {
@@ -849,7 +1141,6 @@ window.AppCommon = {
         logMap.set(l.logId, l);
         addedLogs += 1;
       } else {
-        // 既存ログより復習時間が確定していれば更新
         const ex = logMap.get(l.logId);
         if (!ex.reviewCompleted && l.reviewCompleted) {
           logMap.set(l.logId, l);
@@ -861,7 +1152,6 @@ window.AppCommon = {
       (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
 
-    // Re-number attemptNo cleanly per (subdomain, problemId)
     const attemptCounter = new Map();
     mergedLogs.forEach((l) => {
       const k = `${l.subdomain}::${l.problemId}`;
@@ -871,7 +1161,6 @@ window.AppCommon = {
     });
     this._saveStudyLogs(mergedLogs);
 
-    // 2. Rebuild / merge seisanhyo progress from mergedLogs + legacy progress
     const curSeisan = this.getSeisanhyoProgress();
     const incSeisan = payload.seisanhyo && typeof payload.seisanhyo === "object" ? payload.seisanhyo : {};
     const mergedSeisan = { ...curSeisan };
@@ -882,12 +1171,19 @@ window.AppCommon = {
       } else {
         const a = mergedSeisan[pid];
         if ((rec.bestRate || 0) > (a.bestRate || 0)) {
-          mergedSeisan[pid] = { ...a, bestScore: rec.bestScore, bestTotal: rec.bestTotal, bestRate: rec.bestRate, bestTimeSec: rec.bestTimeSec, passed: rec.bestRate >= PASS_RATE, perfect: rec.bestRate === 100 };
+          mergedSeisan[pid] = {
+            ...a,
+            bestScore: rec.bestScore,
+            bestTotal: rec.bestTotal,
+            bestRate: rec.bestRate,
+            bestTimeSec: rec.bestTimeSec,
+            passed: rec.bestRate >= PASS_RATE,
+            perfect: rec.bestRate === 100,
+          };
         }
       }
     });
 
-    // Reconcile seisanhyo progress accurately from mergedLogs wherever logs exist
     const seisanLogsByPid = new Map();
     mergedLogs
       .filter((l) => l.subdomain === "seisanhyo")
@@ -931,7 +1227,6 @@ window.AppCommon = {
       localStorage.setItem(SEISANHYO_PROGRESS_KEY, JSON.stringify(mergedSeisan));
     } catch {}
 
-    // 3. Rebuild / merge shiwake summary from mergedLogs + incoming store
     const curSh = this._getRawShiwakeStore();
     const incSh = payload.shiwake && typeof payload.shiwake === "object" ? payload.shiwake : null;
     const shLogs = mergedLogs.filter((l) => l.subdomain === "shiwake");
@@ -993,9 +1288,6 @@ window.AppCommon = {
     return isNeg ? `-${withComma}` : withComma;
   },
 
-  /**
-   * 小数・マイナス対応の入力整形（経営分析用）
-   */
   formatDecimalInput(raw) {
     if (!raw) return "";
     let s = raw.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));

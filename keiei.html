@@ -42,7 +42,7 @@
         </div>
         <div class="module-stats">
           <span>延べ回答数：<strong id="keiei-attempts-summary">0</strong> 問</span>
-          <span>設問テーマ網羅：<strong id="keiei-coverage-summary">0 / 43テーマ（0.0%）</strong></span>
+          <span>設問テーマ網羅：<strong id="keiei-coverage-summary">0 / 42テーマ（0.0%）</strong></span>
         </div>
       </div>
 
@@ -88,7 +88,7 @@
             <button type="button" class="btn btn-soft btn-sm" data-preset-count="10">10問</button>
             <label style="display:inline-flex; align-items:center; gap:6px; font-weight:700; color:var(--navy);">
               問題数：
-              <input type="number" id="random-count-input" class="count-input" min="1" max="43" value="5" />
+              <input type="number" id="random-count-input" class="count-input" min="1" max="42" value="5" />
               問
             </label>
           </div>
@@ -150,6 +150,12 @@
         <span id="quiz-timer-pill" class="timer-pill" aria-live="off">⏱ 00分00秒</span>
       </div>
 
+      <!-- 30秒無操作 一時停止バナー -->
+      <div id="keiei-idle-pause-banner" class="idle-pause-banner hidden" role="status" aria-live="polite">
+        <span>⏸ 30秒以上操作がないため、時間計測を一時停止しています</span>
+        <small>画面をタップ・スクロール・入力すると自動で再開します</small>
+      </div>
+
       <div class="card keiei-q-card">
         <div class="keiei-q-badges">
           <span id="quiz-chapter-badge" class="badge badge-navy">第8章</span>
@@ -192,7 +198,7 @@
 
         <div class="reveal-confirm-area">
           <p class="reveal-confirm-note">
-            ※解答と途中式の確認時間も累積学習時間として計測しています。確認が終わったら下のボタンを押してください。
+            ※解答と途中式の確認時間も累積学習時間として計測しています（30秒以上無操作で自動一時停止）。確認が終わったら下のボタンを押してください。
           </p>
           <button type="button" id="confirm-review-btn" class="btn btn-success btn-lg btn-full">
             ✅ 解答・途中式を確認し終わった

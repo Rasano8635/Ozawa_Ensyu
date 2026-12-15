@@ -18,6 +18,8 @@ const state = {
 };
 
 const el = {
+  kpiValidJournalEquiv: document.getElementById("kpi-valid-journal-equiv"),
+  kpiValidBreakdown: document.getElementById("kpi-valid-breakdown"),
   kpiTotalAttempts: document.getElementById("kpi-total-attempts"),
   kpiTotalStudyTime: document.getElementById("kpi-total-study-time"),
   kpiStudyBreakdown: document.getElementById("kpi-study-breakdown"),
@@ -120,6 +122,7 @@ function renderSeisanPanel(se) {
           <tr>
             <td><strong>${escapeHtml(r.problemTitle)}</strong></td>
             <td class="num">${r.attemptCount}回</td>
+            <td class="num"><strong>${r.validJournalEquiv}</strong> (${r.validAttemptCount}回)</td>
             <td class="num">${r.firstRate}%</td>
             <td class="num">${r.latestRate}%</td>
             <td class="num"><strong>${r.bestRate}%</strong></td>
@@ -138,6 +141,7 @@ function renderSeisanPanel(se) {
             <tr>
               <th>問題</th>
               <th class="num">回数</th>
+              <th class="num">有効(換算)</th>
               <th class="num">初回</th>
               <th class="num">最新</th>
               <th class="num">最高</th>
@@ -158,6 +162,11 @@ function renderSeisanPanel(se) {
       <span class="badge badge-green">合格基準：70%以上</span>
     </div>
     <div class="overall-kpi-grid">
+      <div class="kpi-tile" style="border-color: var(--blue); background: var(--sky-pale);">
+        <span class="kpi-label" style="color: var(--blue);">有効解答数（仕訳換算）</span>
+        <span class="kpi-value">${se.validJournalEquiv}</span>
+        <span class="kpi-sub">有効 ${se.validCount}回（全入力＆1分以上）</span>
+      </div>
       <div class="kpi-tile">
         <span class="kpi-label">延べ回答問題数</span>
         <span class="kpi-value">${se.totalAttempts} 問</span>
@@ -258,6 +267,11 @@ function renderShiwakePanel(sh) {
       <span class="badge badge-sky">全${sh.totalProblems}問基準</span>
     </div>
     <div class="overall-kpi-grid">
+      <div class="kpi-tile" style="border-color: var(--blue); background: var(--sky-pale);">
+        <span class="kpi-label" style="color: var(--blue);">有効解答数（仕訳換算）</span>
+        <span class="kpi-value">${sh.validJournalEquiv}</span>
+        <span class="kpi-sub">有効 ${sh.validCount}回（全入力＆5秒以上）</span>
+      </div>
       <div class="kpi-tile">
         <span class="kpi-label">延べ回答問題数</span>
         <span class="kpi-value">${sh.totalAttempts} 問</span>
@@ -394,6 +408,8 @@ function renderKeieiPanel(ke) {
 function renderAll() {
   const all = window.AppCommon.getOverallAnalytics(state.counts);
 
+  el.kpiValidJournalEquiv.textContent = `${all.totalValidJournalEquiv}`;
+  el.kpiValidBreakdown.textContent = `仕訳 ${all.shiwake.validJournalEquiv} ＋ 精算表 ${all.seisanhyo.validJournalEquiv}`;
   el.kpiTotalAttempts.textContent = `${all.totalAttempts} 問`;
   el.kpiTotalStudyTime.textContent = window.AppCommon.formatDuration(all.totalStudySec);
   el.kpiStudyBreakdown.textContent =

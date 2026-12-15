@@ -34,7 +34,7 @@
           <span class="badge badge-navy">STUDY ANALYTICS</span>
           <h2>学習記録・効果検証データ</h2>
           <p>
-            回答送信時にカウントされた延べ回答数・網羅率・累積学習時間（解答＋解説確認）・試行別履歴と伸び率を確認できます。
+            重回帰分析用の「有効解答数（仕訳換算）」（全入力完了＆最低解答時間[仕訳5秒／精算表1分]達成・正誤不問）に加え、延べ回答数・網羅率・累積学習時間（30秒無操作で自動一時停止）・試行履歴と伸び率を確認できます。
           </p>
         </div>
         <div class="export-actions">
@@ -46,6 +46,11 @@
       <div id="export-feedback" class="toast-msg hidden" style="margin-bottom: 10px;"></div>
 
       <div class="overall-kpi-grid">
+        <div class="kpi-tile" style="border-color: var(--blue); background: var(--sky-pale);">
+          <span class="kpi-label" style="color: var(--blue);">有効解答数（仕訳換算・簿記3級計）</span>
+          <span id="kpi-valid-journal-equiv" class="kpi-value">0</span>
+          <span id="kpi-valid-breakdown" class="kpi-sub">仕訳 0 ＋ 精算表 0</span>
+        </div>
         <div class="kpi-tile">
           <span class="kpi-label">全体 総回答問題数</span>
           <span id="kpi-total-attempts" class="kpi-value">0 問</span>
