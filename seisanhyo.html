@@ -22,6 +22,7 @@
       </a>
       <nav class="header-nav">
         <button type="button" id="header-back-list-btn" class="nav-pill nav-pill-outline hidden">← 問題選択に戻る</button>
+        <a href="boki3.html" id="header-boki-btn" class="nav-pill nav-pill-outline">簿記3級メニュー</a>
         <a href="index.html" id="header-home-btn" class="nav-pill">トップメニューに戻る</a>
       </nav>
     </div>
@@ -60,7 +61,6 @@
 
     <!-- 演習画面（1問ずつ） -->
     <section id="quiz-screen" class="hidden">
-      <!-- 常時見えるステータスバー（タイマー＋入力進捗） -->
       <div class="quiz-sticky-bar">
         <div class="quiz-heading">
           <h2 id="quiz-title">精算表 第1問</h2>
@@ -170,7 +170,15 @@
         <h3>決算整理仕訳・計算途中式 解説</h3>
         <div id="explain-list" class="explain-list"></div>
 
-        <div class="submit-bar" style="margin-top: 20px;">
+        <!-- 解説確認完了ボタン（累積学習時間の確定） -->
+        <div id="review-confirm-box" class="review-confirm-box">
+          <div id="review-confirm-text" class="review-confirm-text">
+            解答・解説を確認しています（確認時間も累積学習時間として計測中）。確認が終わったら右のボタンを押してください。
+          </div>
+          <button type="button" id="finish-review-btn" class="btn btn-success">✅ 解答・解説を確認し終わった</button>
+        </div>
+
+        <div class="submit-bar" style="margin-top: 14px;">
           <button type="button" id="bottom-next-btn" class="btn btn-primary">次の問題へ進む →</button>
           <button type="button" id="bottom-list-btn" class="btn btn-outline">問題選択に戻る</button>
         </div>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>OZAWA SEMINAR | 簿記3級・経営分析 演習アプリ</title>
+  <title>OZAWA SEMINAR | 日商簿記3級・経営分析 演習ポータル</title>
   <link rel="stylesheet" href="./css/common.css" />
 </head>
 <body>
@@ -16,7 +16,7 @@
         </div>
         <div>
           <span class="brand-en">OZAWA SEMINAR</span>
-          <h1 class="brand-title">会計学習支援アプリ</h1>
+          <h1 class="brand-title">簿記3級・経営分析 演習アプリ</h1>
         </div>
       </a>
     </div>
@@ -25,10 +25,10 @@
   <main class="container">
     <section class="hero-banner">
       <span class="hero-kicker">OZAWA SEMINAR 2026</span>
-      <h2>日商簿記3級 演習ポータル</h2>
+      <h2>日商簿記3級・経営分析 演習ポータル</h2>
       <p>
-        スマホ・PCからいつでもCBT形式で反復演習できる学習支援アプリです。
-        仕訳と精算表をそれぞれ選んで演習を始めましょう。
+        スマホ・PCのどちらからでも反復演習できる会計学習支援アプリです。
+        「日商簿記3級」と「経営分析（上場4社）」から、取り組みたいメニューを選んでスタートしましょう。
       </p>
     </section>
 
@@ -46,144 +46,70 @@
       </div>
     </section>
 
-    <!-- 学習記録・分析データ（事後調査・効果検証用） -->
-    <section class="analytics-card" aria-labelledby="analytics-heading">
-      <div class="analytics-head">
-        <div class="analytics-title-wrap">
-          <span class="badge badge-navy">STUDY LOG</span>
-          <h3 id="analytics-heading">あなたの学習記録（回答数・網羅率）</h3>
-        </div>
-        <div>
-          <button type="button" id="copy-analytics-btn" class="btn btn-soft btn-sm">📋 集計結果をコピー</button>
-          <span id="copy-feedback" class="copy-feedback hidden">コピーしました！</span>
-        </div>
-      </div>
-
-      <div class="analytics-grid">
-        <!-- 仕訳の集計 -->
-        <div class="analytics-box">
-          <div class="analytics-box-head">
-            <span class="analytics-box-title">仕訳演習</span>
-            <span class="badge badge-sky" id="shiwake-total-badge">全300問</span>
-          </div>
-          <div class="analytics-metrics">
-            <div class="metric-tile">
-              <span class="metric-label">延べ回答問題数</span>
-              <span class="metric-value" id="shiwake-attempts-val">0 問</span>
-            </div>
-            <div class="metric-tile">
-              <span class="metric-label">網羅率（解いた問題）</span>
-              <span class="metric-value" id="shiwake-coverage-rate">0.0%</span>
-              <span class="metric-sub" id="shiwake-coverage-count">0 / 300 問</span>
-            </div>
-          </div>
-          <div class="coverage-bar-track" aria-hidden="true">
-            <div class="coverage-bar-fill" id="shiwake-coverage-bar" style="width: 0%;"></div>
-          </div>
-        </div>
-
-        <!-- 精算表の集計 -->
-        <div class="analytics-box">
-          <div class="analytics-box-head">
-            <span class="analytics-box-title">精算表演習</span>
-            <span class="badge badge-green" id="seisan-total-badge">全30問</span>
-          </div>
-          <div class="analytics-metrics">
-            <div class="metric-tile">
-              <span class="metric-label">延べ回答問題数</span>
-              <span class="metric-value" id="seisan-attempts-val">0 問</span>
-            </div>
-            <div class="metric-tile">
-              <span class="metric-label">網羅率（解いた問題）</span>
-              <span class="metric-value" id="seisan-coverage-rate">0.0%</span>
-              <span class="metric-sub" id="seisan-coverage-count">0 / 30 問</span>
-            </div>
-          </div>
-          <div class="coverage-bar-track" aria-hidden="true">
-            <div class="coverage-bar-fill" id="seisan-coverage-bar" style="width: 0%;"></div>
-          </div>
-        </div>
-      </div>
-
-      <details id="shiwake-chapter-details" class="chapter-details hidden">
-        <summary>仕訳の章別回答数を見る</summary>
-        <div id="shiwake-chapter-list" class="chapter-list"></div>
-      </details>
-
-      <p class="analytics-note">
-        ※問題を開いただけではカウントされず、回答送信（採点）を行ったタイミングで1問として記録されます。
-      </p>
-    </section>
-
     <div class="section-heading">
-      <span>日商簿記3級 対策メニュー</span>
+      <span>演習メニューを選ぶ</span>
     </div>
     <section class="module-grid">
       <article class="module-card is-active">
         <div>
           <div class="module-top">
-            <span class="badge badge-navy">第1問対策</span>
-            <span class="badge badge-sky">統合待機中</span>
-          </div>
-          <h3>仕訳演習</h3>
-          <p class="module-desc">
-            章（分野）・難易度・問題数を自由に選択し、プルダウン＋金額手入力のCBT形式で仕訳を反復演習できます。
-          </p>
-        </div>
-        <div class="module-stats" id="home-shiwake-stats">
-          <span>延べ回答：0問</span>
-          <span>網羅：0 / 300問</span>
-        </div>
-        <div>
-          <a href="shiwake.html" class="btn btn-outline btn-full">仕訳演習へ進む →</a>
-        </div>
-      </article>
-
-      <article class="module-card is-active">
-        <div>
-          <div class="module-top">
-            <span class="badge badge-navy">第3問対策</span>
+            <span class="badge badge-navy">日商簿記3級</span>
             <span class="badge badge-green">演習可能</span>
           </div>
-          <h3>精算表演習</h3>
+          <h3>日商簿記3級 演習</h3>
           <p class="module-desc">
-            一覧から1問ずつ選択し、番号付き空欄マスに金額を手入力して採点（70%以上で合格）。解答時間・過去最高得点も記録されます。
+            第1問対策の「仕訳演習」と、第3問対策の「精算表演習（全30問）」をCBT形式で反復演習できます。
           </p>
         </div>
-        <div class="module-stats" id="home-seisanhyo-stats">
-          <span>収録問題：30問</span>
-          <span>合格済み：0 / 30問</span>
+        <div class="module-stats" id="home-boki-stats">
+          <span>精算表：30問収録</span>
+          <span>仕訳：統合準備中</span>
         </div>
         <div>
-          <a href="seisanhyo.html" class="btn btn-primary btn-full">精算表演習をスタート →</a>
+          <a href="boki3.html" class="btn btn-primary btn-full btn-lg">簿記3級メニューへ進む →</a>
         </div>
       </article>
-    </section>
 
-    <div class="section-heading">
-      <span>経営分析 メニュー</span>
-    </div>
-    <section class="module-grid">
-      <article class="module-card is-disabled">
+      <article class="module-card is-active">
         <div>
           <div class="module-top">
-            <span class="badge badge-gray">上場企業4社分析</span>
-            <span class="badge badge-gray">準備中</span>
+            <span class="badge badge-navy">上場企業4社</span>
+            <span class="badge badge-green">演習可能</span>
           </div>
-          <h3>経営分析 計算演習</h3>
+          <h3>経営分析 演習</h3>
           <p class="module-desc">
-            上場企業4社の財務諸表を用いて、安全性・収益性・成長性などの財務指標を算出する演習モジュールです。
+            エノモト・ツルハHD・ニチコン・日本トムソンの有価証券報告書を使って、財務指標の計算演習（全43テーマ）に取り組めます。
           </p>
         </div>
+        <div class="module-stats" id="home-keiei-stats">
+          <span>収録：4社・169問</span>
+          <span>延べ回答：0問</span>
+        </div>
         <div>
-          <button type="button" class="btn btn-soft btn-full" disabled>近日公開予定</button>
+          <a href="keiei.html" class="btn btn-blue btn-full btn-lg">経営分析演習をスタート →</a>
         </div>
       </article>
     </section>
 
+    <!-- 大きめの学習記録・分析データ閲覧ボタン -->
+    <a href="analytics.html" class="analytics-cta-card">
+      <div class="analytics-cta-left">
+        <span class="analytics-cta-kicker">STUDY LOG &amp; DEVICE SYNC</span>
+        <h3>📊 学習記録・分析データを見る</h3>
+        <p>
+          経営分析／簿記3級（仕訳・精算表）ごとの延べ回答数・網羅率・累積学習時間・試行別履歴と伸び率を確認できます。スマホ⇄PCの記録連携・CSV出力もこちらから。
+        </p>
+        <div class="analytics-cta-mini" id="home-overall-mini">
+          <span>総回答：0問</span>
+          <span>累積学習時間：00分00秒</span>
+        </div>
+      </div>
+      <span class="analytics-cta-btn">学習記録を開く →</span>
+    </a>
+
     <section class="notice-box">
-      <strong>演習のすすめ方：</strong>
-      手元に電卓とメモ用紙を用意して取り組むと、事後テストや本試験と同じ感覚で練習できます。回答数・網羅率・過去最高得点はお使いの端末に自動で記録されます。
+      <strong>スマホ・PCを併用する方へ：</strong>
+      学習記録はブラウザに自動保存されます。スマホとPCの両方で演習した場合は、「学習記録・分析データを見る」内の<strong>スマホ⇄PC同期機能</strong>を使うと、両端末の記録を消さずに1つに合算できます。
     </section>
   </main>
 
@@ -194,110 +120,62 @@
   <script src="./js/common.js"></script>
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
-      let seisanTotal = window.AppCommon.DEFAULT_SEISANHYO_TOTAL;
-      let shiwakeTotal = null;
+      const counts = {
+        seisanTotal: window.AppCommon.DEFAULT_SEISANHYO_TOTAL,
+        shiwakeTotal: null,
+        keieiQuestions: window.AppCommon.DEFAULT_KEIEI_TOTAL,
+        keieiTemplates: window.AppCommon.DEFAULT_KEIEI_TEMPLATES,
+      };
 
       try {
-        const res = await fetch("./data/seisanhyo_data.json");
-        if (res.ok) {
-          const arr = await res.json();
-          if (Array.isArray(arr) && arr.length > 0) seisanTotal = arr.length;
+        const [rSe, rKe] = await Promise.all([
+          fetch("./data/seisanhyo_data.json").catch(() => null),
+          fetch("./data/keiei_data.json").catch(() => null),
+        ]);
+        if (rSe && rSe.ok) {
+          const arr = await rSe.json();
+          if (Array.isArray(arr) && arr.length) counts.seisanTotal = arr.length;
+        }
+        if (rKe && rKe.ok) {
+          const kd = await rKe.json();
+          if (kd.questions) counts.keieiQuestions = kd.questions.length;
+          if (kd.templates) counts.keieiTemplates = kd.templates.length;
         }
       } catch {}
 
-      try {
-        const resSh = await fetch("./data/shiwake_data.json");
-        if (resSh.ok) {
-          const arrSh = await resSh.json();
-          if (Array.isArray(arrSh) && arrSh.length > 0) {
-            shiwakeTotal = arrSh.length;
-            window.AppCommon.setShiwakeTotalCount(shiwakeTotal);
-          }
-        }
-      } catch {}
-
-      function renderAnalyticsDashboard() {
-        const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
-        const sh = window.AppCommon.getShiwakeAnalytics(shiwakeTotal);
-
-        // 仕訳カード
-        document.getElementById("shiwake-total-badge").textContent = `全${sh.totalProblems}問`;
-        document.getElementById("shiwake-attempts-val").textContent = `${sh.totalAttempts} 問`;
-        document.getElementById("shiwake-coverage-rate").textContent = `${sh.coverageRate.toFixed(1)}%`;
-        document.getElementById("shiwake-coverage-count").textContent = `${sh.uniqueSolved} / ${sh.totalProblems} 問`;
-        document.getElementById("shiwake-coverage-bar").style.width = `${Math.min(100, sh.coverageRate)}%`;
-
-        // 精算表カード
-        document.getElementById("seisan-total-badge").textContent = `全${se.totalProblems}問`;
-        document.getElementById("seisan-attempts-val").textContent = `${se.totalAttempts} 問`;
-        document.getElementById("seisan-coverage-rate").textContent = `${se.coverageRate.toFixed(1)}%`;
-        document.getElementById("seisan-coverage-count").textContent = `${se.uniqueSolved} / ${se.totalProblems} 問`;
-        document.getElementById("seisan-coverage-bar").style.width = `${Math.min(100, se.coverageRate)}%`;
-
-        // 章別内訳（記録があるときのみ表示）
-        const chDetails = document.getElementById("shiwake-chapter-details");
-        const chList = document.getElementById("shiwake-chapter-list");
-        if (sh.byChapter.length > 0) {
-          chDetails.classList.remove("hidden");
-          chList.innerHTML = sh.byChapter
-            .map(
-              (ch) => `
-                <div class="chapter-chip">
-                  <span>${ch.chapterName}</span>
-                  <strong>延べ${ch.attempts}問（${ch.uniqueSolved}問）</strong>
-                </div>
-              `
-            )
-            .join("");
-        } else {
-          chDetails.classList.add("hidden");
-        }
-
-        // メニューカード下のサマリー
-        const homeShStats = document.getElementById("home-shiwake-stats");
-        if (homeShStats) {
-          homeShStats.innerHTML = `<span>延べ回答：${sh.totalAttempts}問</span><span>網羅：${sh.uniqueSolved} / ${sh.totalProblems}問（${sh.coverageRate.toFixed(1)}%）</span>`;
-        }
-        const homeSeStats = document.getElementById("home-seisanhyo-stats");
-        if (homeSeStats) {
-          homeSeStats.innerHTML = `<span>収録問題：${se.totalProblems}問</span><span>網羅：${se.uniqueSolved} / ${se.totalProblems}問</span><span>合格済み：${se.passedCount}問</span>`;
-        }
+      const all = window.AppCommon.getOverallAnalytics(counts);
+      const bokiStats = document.getElementById("home-boki-stats");
+      if (bokiStats) {
+        bokiStats.innerHTML =
+          `<span>精算表：延べ${all.seisanhyo.totalAttempts}問（網羅 ${all.seisanhyo.uniqueSolved}/${all.seisanhyo.totalProblems}）</span>` +
+          `<span>仕訳：延べ${all.shiwake.totalAttempts}問</span>`;
       }
-
-      renderAnalyticsDashboard();
-
-      // 集計テキストのワンタップコピー
-      const copyBtn = document.getElementById("copy-analytics-btn");
-      const copyFeedback = document.getElementById("copy-feedback");
-      copyBtn.addEventListener("click", async () => {
-        const text = window.AppCommon.buildAnalyticsReportText(seisanTotal, shiwakeTotal);
-        try {
-          await navigator.clipboard.writeText(text);
-        } catch {
-          const ta = document.createElement("textarea");
-          ta.value = text;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          ta.remove();
-        }
-        copyFeedback.classList.remove("hidden");
-        setTimeout(() => copyFeedback.classList.add("hidden"), 2200);
-      });
+      const keieiStats = document.getElementById("home-keiei-stats");
+      if (keieiStats) {
+        keieiStats.innerHTML =
+          `<span>延べ回答：${all.keiei.totalAttempts}問</span>` +
+          `<span>テーマ網羅：${all.keiei.uniqueTemplates}/${all.keiei.totalTemplates}（${all.keiei.templateCoverageRate.toFixed(1)}%）</span>`;
+      }
+      const mini = document.getElementById("home-overall-mini");
+      if (mini) {
+        mini.innerHTML =
+          `<span>総回答：${all.totalAttempts}問</span>` +
+          `<span>累積学習時間：${window.AppCommon.formatDuration(all.totalStudySec)}</span>`;
+      }
 
       // 小澤先生メンター
       const intro = {
         mood: "default",
-        text: "ようこそ！簿記は「仕訳の型」と「決算整理の流れ」を反復すれば必ず得意になるよ。まずは1問解いてみよう。",
+        text: "ようこそ！簿記の『型』と経営分析の『数字を読む力』は、どちらも反復で必ず身につくよ。まずは1問解いてみよう。",
       };
       const tips = [
         { mood: "default", text: "精算表で迷ったら、まず頭の中で決算整理仕訳を書いてから修正記入欄に埋めるのが鉄則だよ。" },
         { mood: "laugh", text: "毎日少しずつでも続けるのが一番の近道だ。1日1問ペースでも事後テストでは大きな差がつくよ！" },
-        { mood: "default", text: "貸倒引当金は「期末残高×設定率」から「試算表の残高」を引く差額補充法。うっかりミスに注意しよう。" },
+        { mood: "default", text: "経営分析は単なる計算練習ではないよ。求めた指標から『この会社は何が強みなのか』を想像してみよう。" },
         { mood: "default", text: "前払・未払・前受・未収の経過勘定は、タイムテーブルで月数を数えると一気に整理しやすくなるよ。" },
-        { mood: "laugh", text: "会計の数字が読めるようになると、ニュースや企業の決算書を見るのがぐっと面白くなるよ。" },
-        { mood: "angry", text: "わからないことは恥ではない。解説を読まずにそのままにしておくのがもったいないんだよ！" },
-        { mood: "default", text: "『しーくりくりしー』は、期首商品を仕入に振り替えて、期末商品を繰越商品に戻す処理だね。" },
+        { mood: "laugh", text: "有価証券報告書の数字を自分の手で計算できるようになると、企業の見え方がガラッと変わるよ！" },
+        { mood: "angry", text: "わからないことは恥ではない。解説や途中式を読まずにそのままにしておくのがもったいないんだよ！" },
+        { mood: "default", text: "解説を読み終わったら『確認し終わった』ボタンを押しておくと、正確な学習時間も記録されるよ。" },
       ];
 
       const cardEl = document.getElementById("home-mentor-card");

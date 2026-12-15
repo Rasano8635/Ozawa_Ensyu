@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>経営分析演習 | OZAWA SEMINAR</title>
+  <link rel="stylesheet" href="./css/common.css" />
+  <link rel="stylesheet" href="./css/keiei.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" id="header-brand-link" class="brand-link">
+        <div class="brand-dots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <span class="brand-en">OZAWA SEMINAR</span>
+          <h1 class="brand-title">経営分析演習</h1>
+        </div>
+      </a>
+      <nav class="header-nav">
+        <button type="button" id="header-back-setup-btn" class="nav-pill nav-pill-outline hidden">← 問題選択に戻る</button>
+        <a href="index.html" id="header-home-btn" class="nav-pill">トップメニューに戻る</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ① 出題設定画面（一覧選択 / ランダム出題） -->
+    <section id="setup-screen">
+      <div class="card keiei-hero-card">
+        <div class="keiei-hero-top">
+          <div>
+            <span class="badge badge-navy">FINANCIAL ANALYSIS</span>
+            <h2>経営分析 計算演習</h2>
+            <p>
+              上場4社の有価証券報告書から財務指標を算出する演習です。企業は完全ランダムで決定され、連続演習中は1社に固定されます。
+            </p>
+          </div>
+        </div>
+        <div class="module-stats">
+          <span>延べ回答数：<strong id="keiei-attempts-summary">0</strong> 問</span>
+          <span>設問テーマ網羅：<strong id="keiei-coverage-summary">0 / 43テーマ（0.0%）</strong></span>
+        </div>
+      </div>
+
+      <div class="mode-tabs" role="tablist">
+        <button type="button" id="tab-list-btn" class="mode-tab-btn active">📋 問題一覧から選ぶ（1問・複数連続）</button>
+        <button type="button" id="tab-random-btn" class="mode-tab-btn">🎲 章・全体からランダム出題</button>
+      </div>
+
+      <!-- タブ1：問題一覧 -->
+      <div id="list-panel">
+        <div id="chapter-filter-chips" class="chip-row"></div>
+
+        <div class="selection-bar">
+          <span id="selected-count-label" class="selection-bar-info">チェックで複数選択して連続演習できます</span>
+          <div class="selection-bar-actions">
+            <button type="button" id="clear-selection-btn" class="btn btn-outline btn-sm" disabled>選択解除</button>
+            <button type="button" id="start-selected-btn" class="btn btn-blue btn-sm" disabled>選択した問題を連続演習する</button>
+          </div>
+        </div>
+
+        <div id="keiei-template-list" class="keiei-list"></div>
+      </div>
+
+      <!-- タブ2：ランダム出題 -->
+      <div id="random-panel" class="card random-panel hidden">
+        <div class="form-block">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0;">1. 出題する章を選ぶ（複数選択可）</h3>
+            <div style="display:flex; gap:8px;">
+              <button type="button" id="random-select-all-btn" class="btn btn-soft btn-sm">すべて選択</button>
+              <button type="button" id="random-deselect-all-btn" class="btn btn-outline btn-sm">すべて解除</button>
+            </div>
+          </div>
+          <div id="random-chapter-grid" class="chapter-check-grid"></div>
+        </div>
+
+        <div class="form-block">
+          <h3>2. 出題数を指定する</h3>
+          <div class="count-row">
+            <button type="button" class="btn btn-soft btn-sm" data-preset-count="1">1問</button>
+            <button type="button" class="btn btn-soft btn-sm" data-preset-count="3">3問</button>
+            <button type="button" class="btn btn-soft btn-sm" data-preset-count="5">5問</button>
+            <button type="button" class="btn btn-soft btn-sm" data-preset-count="10">10問</button>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-weight:700; color:var(--navy);">
+              問題数：
+              <input type="number" id="random-count-input" class="count-input" min="1" max="43" value="5" />
+              問
+            </label>
+          </div>
+        </div>
+
+        <div id="random-available-box" class="random-status-box">読み込み中...</div>
+
+        <div id="random-warn-box" class="random-warn-box hidden">
+          <span id="random-warn-text"></span>
+          <button type="button" id="random-use-max-btn" class="btn btn-primary btn-sm"></button>
+        </div>
+
+        <div>
+          <button type="button" id="start-random-btn" class="btn btn-primary btn-lg btn-full">
+            企業をランダム決定して演習を準備する →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ② 有価証券報告書 準備画面 -->
+    <section id="prep-screen" class="hidden">
+      <div class="card prep-card">
+        <span class="badge badge-navy">有価証券報告書の準備</span>
+        <h2 style="margin: 12px 0 4px; color: var(--navy); font-size: 1.32rem;">
+          以下の企業の有価証券報告書を準備してください
+        </h2>
+
+        <div class="prep-company-box">
+          <span id="prep-code-badge" class="prep-code-badge">コード：E01989</span>
+          <h3 id="prep-company-name" class="prep-company-name">「株式会社エノモト」</h3>
+          <p id="prep-company-period" class="prep-company-period">（第60期：2026年3月期）</p>
+        </div>
+
+        <div class="prep-meta-strip">
+          <span id="prep-count-badge" class="badge badge-sky">出題数：1問</span>
+          <span id="prep-chapters-badge" class="badge badge-sky">対象：第8章</span>
+        </div>
+
+        <p class="prep-guide">
+          連続演習の場合、このターンの問題はすべて上記1社の有価証券報告書を使用します。<br />
+          有価証券報告書と電卓の準備ができたら、下のボタンを押してスタートしてください（押した時点から学習タイマーが開始します）。
+        </p>
+
+        <div class="prep-actions">
+          <button type="button" id="prep-back-btn" class="btn btn-outline">← 出題設定に戻る</button>
+          <button type="button" id="prep-start-btn" class="btn btn-primary btn-lg">演習をスタート（タイマー開始） →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ 演習・解答画面 -->
+    <section id="quiz-screen" class="hidden">
+      <div class="keiei-sticky-bar">
+        <div class="keiei-company-pill">
+          <span class="badge badge-navy" id="quiz-progress-badge">1 / 5 問目</span>
+          <span id="quiz-company-label">株式会社エノモト（E01989）</span>
+        </div>
+        <span id="quiz-timer-pill" class="timer-pill" aria-live="off">⏱ 00分00秒</span>
+      </div>
+
+      <div class="card keiei-q-card">
+        <div class="keiei-q-badges">
+          <span id="quiz-chapter-badge" class="badge badge-navy">第8章</span>
+          <span id="quiz-qid-badge" class="badge badge-sky">Q001</span>
+        </div>
+
+        <p id="quiz-question-text" class="keiei-q-text"></p>
+
+        <div class="keiei-answer-form">
+          <div class="keiei-input-group">
+            <input type="text" id="quiz-answer-input" class="keiei-num-input" inputmode="decimal" autocomplete="off" placeholder="数値を入力" />
+            <span id="quiz-unit-label" class="keiei-unit-label">%</span>
+          </div>
+          <p class="keiei-input-hint">※半角数字・小数点・マイナス記号に対応しています（四捨五入の丸め方による差異を考慮し、正誤判定ではなく模範解答と途中式を比較確認する形式です）。</p>
+          <div>
+            <button type="button" id="submit-answer-btn" class="btn btn-primary btn-lg btn-full">解答を見る（回答を送信）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 解答・途中式 比較カード（正誤表示なし） -->
+      <div id="reveal-card" class="card reveal-card hidden">
+        <h3 style="margin: 0 0 14px; font-size: 1.08rem; color: var(--navy);">解答・途中式の確認</h3>
+
+        <div class="reveal-compare-grid">
+          <div class="reveal-box">
+            <span class="reveal-box-label">あなたの解答</span>
+            <div id="reveal-user-val" class="reveal-box-val">-</div>
+          </div>
+          <div class="reveal-box is-model">
+            <span class="reveal-box-label">模範解答</span>
+            <div id="reveal-model-val" class="reveal-box-val">-</div>
+          </div>
+        </div>
+
+        <div class="reveal-formula-wrap">
+          <span class="reveal-formula-label">計算式・途中式</span>
+          <p id="reveal-formula-text" class="reveal-formula-text"></p>
+        </div>
+
+        <div class="reveal-confirm-area">
+          <p class="reveal-confirm-note">
+            ※解答と途中式の確認時間も累積学習時間として計測しています。確認が終わったら下のボタンを押してください。
+          </p>
+          <button type="button" id="confirm-review-btn" class="btn btn-success btn-lg btn-full">
+            ✅ 解答・途中式を確認し終わった
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ④ 演習完了画面 -->
+    <section id="summary-screen" class="hidden">
+      <div class="card summary-card">
+        <span class="badge badge-green">演習完了</span>
+        <h2 style="margin: 8px 0 4px; color: var(--navy); font-size: 1.35rem;">経営分析 演習お疲れさまでした！</h2>
+        <p id="summary-company-title" style="margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--blue);"></p>
+
+        <div class="summary-mentor-row">
+          <div class="summary-mentor-wrap">
+            <img id="summary-mentor-avatar" class="mentor-avatar" alt="小澤先生" />
+          </div>
+          <div>
+            <span class="mentor-name" style="display:block; margin-bottom:3px;">小澤先生のコメント</span>
+            <p id="summary-mentor-text" style="margin:0; font-size:0.92rem; font-weight:700; color:var(--navy); line-height:1.55;"></p>
+          </div>
+        </div>
+
+        <div class="summary-stats-grid">
+          <div class="summary-stat-box">
+            <span class="summary-stat-label">解答問題数</span>
+            <span id="summary-stat-count" class="summary-stat-val">0 問</span>
+          </div>
+          <div class="summary-stat-box">
+            <span class="summary-stat-label">解答時間</span>
+            <span id="summary-stat-solve" class="summary-stat-val">00分00秒</span>
+          </div>
+          <div class="summary-stat-box">
+            <span class="summary-stat-label">解説確認時間</span>
+            <span id="summary-stat-review" class="summary-stat-val">00分00秒</span>
+          </div>
+          <div class="summary-stat-box">
+            <span class="summary-stat-label">今回学習時間</span>
+            <span id="summary-stat-total" class="summary-stat-val">00分00秒</span>
+          </div>
+        </div>
+
+        <div id="summary-log-list" class="summary-log-list"></div>
+
+        <div class="prep-actions">
+          <button type="button" id="summary-retry-same-btn" class="btn btn-primary">同じ設定で別企業に挑戦 →</button>
+          <button type="button" id="summary-back-setup-btn" class="btn btn-outline">問題選択に戻る</button>
+          <a href="analytics.html" class="btn btn-soft">📊 学習記録を見る</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script src="./js/keiei.js"></script>
+</body>
+</html>

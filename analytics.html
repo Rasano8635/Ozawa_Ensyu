@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>学習記録・分析データ | OZAWA SEMINAR</title>
+  <link rel="stylesheet" href="./css/common.css" />
+  <link rel="stylesheet" href="./css/analytics.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="brand-link">
+        <div class="brand-dots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <span class="brand-en">OZAWA SEMINAR</span>
+          <h1 class="brand-title">学習記録・分析データ</h1>
+        </div>
+      </a>
+      <nav class="header-nav">
+        <a href="index.html" class="nav-pill">トップメニューに戻る</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 全体サマリー＆エクスポート -->
+    <section class="card analytics-top-card">
+      <div class="analytics-top-head">
+        <div>
+          <span class="badge badge-navy">STUDY ANALYTICS</span>
+          <h2>学習記録・効果検証データ</h2>
+          <p>
+            回答送信時にカウントされた延べ回答数・網羅率・累積学習時間（解答＋解説確認）・試行別履歴と伸び率を確認できます。
+          </p>
+        </div>
+        <div class="export-actions">
+          <button type="button" id="copy-report-btn" class="btn btn-primary btn-sm">📋 サマリーをコピー</button>
+          <button type="button" id="download-raw-csv-btn" class="btn btn-outline btn-sm">📥 試行履歴CSV</button>
+          <button type="button" id="download-growth-csv-btn" class="btn btn-outline btn-sm">📥 伸び率CSV</button>
+        </div>
+      </div>
+      <div id="export-feedback" class="toast-msg hidden" style="margin-bottom: 10px;"></div>
+
+      <div class="overall-kpi-grid">
+        <div class="kpi-tile">
+          <span class="kpi-label">全体 総回答問題数</span>
+          <span id="kpi-total-attempts" class="kpi-value">0 問</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-label">全体 累積学習時間</span>
+          <span id="kpi-total-study-time" class="kpi-value">00分00秒</span>
+          <span id="kpi-study-breakdown" class="kpi-sub">解答 00分00秒 ＋ 確認 00分00秒</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-label">精算表 網羅率</span>
+          <span id="kpi-seisan-coverage" class="kpi-value" style="font-size:1.05rem;">0.0%</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-label">経営分析 テーマ網羅率</span>
+          <span id="kpi-keiei-coverage" class="kpi-value" style="font-size:1.05rem;">0.0%</span>
+        </div>
+        <div class="kpi-tile">
+          <span class="kpi-label">仕訳 網羅率</span>
+          <span id="kpi-shiwake-coverage" class="kpi-value" style="font-size:1.05rem;">0.0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 階層切替タブ：日商簿記3級（精算表／仕訳） vs 経営分析 -->
+    <div class="hier-tabs" role="tablist">
+      <button type="button" id="tab-boki3-btn" class="hier-tab-btn active">📘 日商簿記3級（精算表・仕訳）</button>
+      <button type="button" id="tab-keiei-btn" class="hier-tab-btn">📊 経営分析（上場4社）</button>
+    </div>
+
+    <!-- 簿記3級パネル -->
+    <section id="boki3-panel">
+      <div class="sub-tabs" role="tablist">
+        <button type="button" id="sub-seisan-btn" class="sub-tab-btn active">精算表演習</button>
+        <button type="button" id="sub-shiwake-btn" class="sub-tab-btn">仕訳演習</button>
+      </div>
+
+      <div id="seisan-detail-box" class="card domain-card"></div>
+      <div id="shiwake-detail-box" class="card domain-card hidden"></div>
+    </section>
+
+    <!-- 経営分析パネル -->
+    <section id="keiei-panel" class="hidden">
+      <div id="keiei-detail-box" class="card domain-card"></div>
+    </section>
+
+    <!-- PC⇄スマホ 学習記録の同期（連携） -->
+    <section class="card sync-card" id="device-sync-section">
+      <span class="badge badge-sky" style="margin-bottom: 8px;">PC ⇄ スマホ 連携</span>
+      <h3>スマホ・PC間で学習記録を同期（統合）する</h3>
+      <p class="sync-desc">
+        スマホとPCの両方で演習している場合、以下の手順で両方の学習記録を<strong>上書きせずに合算（重複自動排除）</strong>できます。
+      </p>
+
+      <div class="sync-grid">
+        <div class="sync-box">
+          <h4>① この端末の記録を別端末へ送る</h4>
+          <p>「同期用URLをコピー」または「同期コードをコピー」して、LINEのKeepメモや自分のSlack DMへ送ってください。</p>
+          <div class="sync-btn-row">
+            <button type="button" id="copy-sync-url-btn" class="btn btn-primary btn-sm">🔗 同期用URLをコピー</button>
+            <button type="button" id="copy-sync-code-btn" class="btn btn-outline btn-sm">📋 同期コードをコピー</button>
+            <button type="button" id="download-backup-btn" class="btn btn-soft btn-sm">💾 JSONファイル保存</button>
+          </div>
+          <div id="sync-export-msg" class="toast-msg hidden"></div>
+        </div>
+
+        <div class="sync-box">
+          <h4>② 別端末の記録をこの端末へ統合する</h4>
+          <p>別端末でコピーした「同期コード」を下に貼って統合を押すか、保存したJSONファイルを読み込んでください（同期用URLを開いた場合は自動で統合できます）。</p>
+          <textarea id="sync-import-textarea" class="sync-textarea" placeholder="OZAWA_SYNC_V1:... をここに貼り付け"></textarea>
+          <div class="sync-btn-row">
+            <button type="button" id="import-sync-code-btn" class="btn btn-blue btn-sm">🔄 記録を統合（マージ）する</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              📂 JSONファイル読込
+              <input type="file" id="import-backup-file" accept=".json,application/json" style="display:none;" />
+            </label>
+          </div>
+          <div id="sync-import-msg" class="toast-msg hidden"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script src="./js/analytics.js"></script>
+</body>
+</html>

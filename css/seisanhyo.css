@@ -963,3 +963,38 @@
     max-height: 84vh;
   }
 }
+
+/* 解答・解説確認完了バー（累積学習時間の終了確定用） */
+.review-confirm-box {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1.5px solid #f59e0b;
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.review-confirm-box.is-done {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.review-confirm-text {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--warn-text);
+  line-height: 1.5;
+}
+
+.review-confirm-box.is-done .review-confirm-text {
+  color: var(--ok-text);
+}
+
+.timer-pill.is-reviewing {
+  background: #d97706;
+  color: #ffffff;
+}

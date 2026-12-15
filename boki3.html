@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>日商簿記3級 演習メニュー | OZAWA SEMINAR</title>
+  <link rel="stylesheet" href="./css/common.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="brand-link">
+        <div class="brand-dots" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <span class="brand-en">OZAWA SEMINAR</span>
+          <h1 class="brand-title">日商簿記3級 演習</h1>
+        </div>
+      </a>
+      <nav class="header-nav">
+        <a href="analytics.html" class="nav-pill nav-pill-outline">学習記録</a>
+        <a href="index.html" class="nav-pill">トップメニューに戻る</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-banner">
+      <span class="hero-kicker">BOOKKEEPING LEVEL 3</span>
+      <h2>日商簿記3級 演習メニュー</h2>
+      <p>
+        第1問対策の「仕訳演習」と第3問対策の「精算表演習」から選んで演習を始めましょう。
+      </p>
+    </section>
+
+    <div class="section-heading">
+      <span>演習パートを選択</span>
+    </div>
+    <section class="module-grid">
+      <article class="module-card is-active">
+        <div>
+          <div class="module-top">
+            <span class="badge badge-navy">第1問対策</span>
+            <span class="badge badge-sky">統合待機中</span>
+          </div>
+          <h3>仕訳演習</h3>
+          <p class="module-desc">
+            章（分野）・難易度・問題数を自由に選択し、プルダウン＋金額手入力のCBT形式で仕訳を反復演習できます。
+          </p>
+        </div>
+        <div class="module-stats" id="boki-shiwake-stats">
+          <span>延べ回答：0問</span>
+          <span>網羅：0 / 300問</span>
+        </div>
+        <div>
+          <a href="shiwake.html" class="btn btn-outline btn-full btn-lg">仕訳演習へ進む →</a>
+        </div>
+      </article>
+
+      <article class="module-card is-active">
+        <div>
+          <div class="module-top">
+            <span class="badge badge-navy">第3問対策</span>
+            <span class="badge badge-green">演習可能</span>
+          </div>
+          <h3>精算表演習</h3>
+          <p class="module-desc">
+            一覧から1問ずつ選択し、番号付き空欄マスに金額を手入力して採点（70%以上で合格）。解答時間・過去最高得点・伸び率も記録されます。
+          </p>
+        </div>
+        <div class="module-stats" id="boki-seisan-stats">
+          <span>収録問題：30問</span>
+          <span>合格済み：0 / 30問</span>
+        </div>
+        <div>
+          <a href="seisanhyo.html" class="btn btn-primary btn-full btn-lg">精算表演習をスタート →</a>
+        </div>
+      </article>
+    </section>
+
+    <section class="notice-box">
+      <strong>演習のポイント：</strong>
+      手元に電卓とメモ用紙を用意して取り組むと本番と同じ感覚で練習できます。採点後は解説を読み終えたら「解答・解説を確認し終わった」ボタンを押すと、復習時間も含めて正確に記録されます。
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
+  </footer>
+
+  <script src="./js/common.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      let seisanTotal = window.AppCommon.DEFAULT_SEISANHYO_TOTAL;
+      let shiwakeTotal = null;
+      try {
+        const res = await fetch("./data/seisanhyo_data.json");
+        if (res.ok) {
+          const arr = await res.json();
+          if (Array.isArray(arr) && arr.length) seisanTotal = arr.length;
+        }
+      } catch {}
+      try {
+        const resSh = await fetch("./data/shiwake_data.json");
+        if (resSh.ok) {
+          const arrSh = await resSh.json();
+          if (Array.isArray(arrSh) && arrSh.length) shiwakeTotal = arrSh.length;
+        }
+      } catch {}
+
+      const se = window.AppCommon.getSeisanhyoAnalytics(seisanTotal);
+      const sh = window.AppCommon.getShiwakeAnalytics(shiwakeTotal);
+
+      document.getElementById("boki-seisan-stats").innerHTML =
+        `<span>収録：${se.totalProblems}問</span><span>延べ回答：${se.totalAttempts}問</span><span>網羅：${se.uniqueSolved}/${se.totalProblems}（${se.coverageRate.toFixed(1)}%）</span><span>合格済：${se.passedCount}問</span>`;
+      document.getElementById("boki-shiwake-stats").innerHTML =
+        `<span>延べ回答：${sh.totalAttempts}問</span><span>網羅：${sh.uniqueSolved}/${sh.totalProblems}（${sh.coverageRate.toFixed(1)}%）</span>`;
+    });
+  </script>
+</body>
+</html>

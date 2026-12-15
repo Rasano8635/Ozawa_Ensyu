@@ -1,10 +1,10 @@
 /**
- * 日商簿記3級 精算表演習ロジック (v4)
- * - 演習中の常時カウントアップタイマー（○○分○○秒・制限時間なし）
- * - 過去最高得点の時の時間＆前回かかった時間を記録し、一覧画面に得点とセットで表示
- * - 一覧画面は「合格済み／未合格」の2区分（改行なし・不合格表示なし）
- * - 演習中に戻る／トップへ移動しようとした場合は必ず警告ダイアログを表示
- * - 合計行を採点対象外の自由入力欄として解放（採点後に参考正解合計も表示）
+ * 日商簿記3級 精算表演習ロジック (v7)
+ * - 2フェーズタイマー：
+ *   ① 解答時間（問題開始 → 採点ボタン押下）
+ *   ② 解説確認時間（採点ボタン押下 → 「解答・解説を確認し終わった」ボタン押下）
+ *   ※確認完了せずに次へ進む／戻る場合も、その時点までの解説確認時間を自動確定保存
+ * - 階層メニュー対応（← 問題選択に戻る／簿記3級メニュー／トップメニュー）
  */
 
 const state = {
@@ -17,12 +17,19 @@ const state = {
   timerStartedAt: null,
   timerIntervalId: null,
   elapsedSec: 0,
+  // 解説確認（復習）フェーズ用
+  currentLogId: null,
+  reviewStartedAt: null,
+  reviewIntervalId: null,
+  reviewSec: 0,
+  reviewCompleted: false,
   bypassUnloadWarning: false,
 };
 
 const el = {
   headerBrandLink: document.getElementById("header-brand-link"),
   headerBackListBtn: document.getElementById("header-back-list-btn"),
+  headerBokiBtn: document.getElementById("header-boki-btn"),
   headerHomeBtn: document.getElementById("header-home-btn"),
 
   listScreen: document.getElementById("list-screen"),
@@ -61,6 +68,9 @@ const el = {
 
   explainSection: document.getElementById("explain-section"),
   explainList: document.getElementById("explain-list"),
+  reviewConfirmBox: document.getElementById("review-confirm-box"),
+  reviewConfirmText: document.getElementById("review-confirm-text"),
+  finishReviewBtn: document.getElementById("finish-review-btn"),
   bottomNextBtn: document.getElementById("bottom-next-btn"),
   bottomListBtn: document.getElementById("bottom-list-btn"),
 
@@ -72,16 +82,43 @@ const el = {
 
 const COLS = ["adj_dr", "adj_cr", "pl_dr", "pl_cr", "bs_dr", "bs_cr"];
 
-/* ---------- Timer Helpers ---------- */
+/* ---------- 2-Phase Timer Helpers ---------- */
 function renderTimerDisplay() {
-  el.quizTimerPill.textContent = `⏱ ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+  if (state.graded && !state.reviewCompleted && state.reviewStartedAt !== null) {
+    el.quizTimerPill.classList.remove("is-stopped");
+    el.quizTimerPill.classList.add("is-reviewing");
+    el.quizTimerPill.textContent =
+      `⏱ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)} ＋ 確認中 ${window.AppCommon.formatDuration(state.reviewSec)}`;
+  } else if (state.graded && state.reviewCompleted) {
+    el.quizTimerPill.classList.remove("is-reviewing");
+    el.quizTimerPill.classList.add("is-stopped");
+    const totalSec = state.elapsedSec + state.reviewSec;
+    el.quizTimerPill.textContent = `⏱ 学習完了 ${window.AppCommon.formatDuration(totalSec)}`;
+  } else {
+    el.quizTimerPill.classList.remove("is-reviewing", "is-stopped");
+    el.quizTimerPill.textContent = `⏱ ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+  }
 }
 
-function startTimer() {
-  stopTimer();
+function stopAllTimers() {
+  if (state.timerIntervalId !== null) {
+    clearInterval(state.timerIntervalId);
+    state.timerIntervalId = null;
+  }
+  if (state.reviewIntervalId !== null) {
+    clearInterval(state.reviewIntervalId);
+    state.reviewIntervalId = null;
+  }
+}
+
+function startSolveTimer() {
+  stopAllTimers();
   state.timerStartedAt = Date.now();
   state.elapsedSec = 0;
-  el.quizTimerPill.classList.remove("is-stopped");
+  state.reviewStartedAt = null;
+  state.reviewSec = 0;
+  state.reviewCompleted = false;
+  state.currentLogId = null;
   renderTimerDisplay();
 
   state.timerIntervalId = setInterval(() => {
@@ -91,7 +128,7 @@ function startTimer() {
   }, 500);
 }
 
-function stopTimer() {
+function stopSolveTimer() {
   if (state.timerStartedAt !== null && state.timerIntervalId !== null) {
     state.elapsedSec = Math.floor((Date.now() - state.timerStartedAt) / 1000);
   }
@@ -100,8 +137,45 @@ function stopTimer() {
     state.timerIntervalId = null;
   }
   state.timerStartedAt = null;
-  el.quizTimerPill.classList.add("is-stopped");
+}
+
+function startReviewTimer() {
+  if (state.reviewIntervalId !== null) clearInterval(state.reviewIntervalId);
+  state.reviewStartedAt = Date.now();
+  state.reviewSec = 0;
+  state.reviewCompleted = false;
   renderTimerDisplay();
+
+  state.reviewIntervalId = setInterval(() => {
+    if (!state.reviewStartedAt) return;
+    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
+    renderTimerDisplay();
+  }, 500);
+}
+
+function finalizeReview(explicit = true) {
+  if (!state.graded || state.reviewCompleted || !state.currentLogId) return;
+  if (state.reviewStartedAt !== null) {
+    state.reviewSec = Math.floor((Date.now() - state.reviewStartedAt) / 1000);
+  }
+  if (state.reviewIntervalId !== null) {
+    clearInterval(state.reviewIntervalId);
+    state.reviewIntervalId = null;
+  }
+  state.reviewStartedAt = null;
+  state.reviewCompleted = true;
+
+  window.AppCommon.finishStudyReview(state.currentLogId, state.reviewSec);
+  renderTimerDisplay();
+
+  if (explicit && el.reviewConfirmBox) {
+    const totalSec = state.elapsedSec + state.reviewSec;
+    el.reviewConfirmBox.classList.add("is-done");
+    el.reviewConfirmText.textContent =
+      `✅ 解答・解説の確認を完了しました（今回学習時間：${window.AppCommon.formatDuration(totalSec)} ＝ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)} ＋ 解説確認 ${window.AppCommon.formatDuration(state.reviewSec)}）`;
+    el.finishReviewBtn.disabled = true;
+    el.finishReviewBtn.textContent = "確認完了済み";
+  }
 }
 
 /* ---------- Navigation Guard ---------- */
@@ -114,47 +188,38 @@ function confirmLeaveWhileSolving() {
   return confirm("解答中ですが、戻ってもよろしいですか？\n（入力した内容と経過時間は破棄されます）");
 }
 
-function navigateToHome(e) {
+function navigateToUrl(url, e) {
   if (e) e.preventDefault();
   if (!confirmLeaveWhileSolving()) return;
-  stopTimer();
+  finalizeReview(false);
+  stopAllTimers();
   state.bypassUnloadWarning = true;
-  window.location.href = "index.html";
+  window.location.href = url;
 }
 
 function navigateToList() {
   if (!confirmLeaveWhileSolving()) return;
-  stopTimer();
+  finalizeReview(false);
+  stopAllTimers();
   renderListScreen();
 }
 
 /* ---------- Worksheet Blank Map ---------- */
 function buildBlankMap(problem) {
   const selected = [];
-
   problem.rows.forEach((row, rIdx) => {
     const hasAdj = row.adj_dr !== 0 || row.adj_cr !== 0 || row.rtype === "extra";
     if (!hasAdj) return;
     COLS.forEach((colKey) => {
       if (row[colKey] !== 0) {
-        selected.push({
-          key: `${rIdx}:${colKey}`,
-          rIdx,
-          colKey,
-          expected: row[colKey],
-        });
+        selected.push({ key: `${rIdx}:${colKey}`, rIdx, colKey, expected: row[colKey] });
       }
     });
   });
 
   ["pl_dr", "pl_cr", "bs_dr", "bs_cr"].forEach((colKey) => {
     if (problem.net_income[colKey] !== 0) {
-      selected.push({
-        key: `ni:${colKey}`,
-        rIdx: 9999,
-        colKey,
-        expected: problem.net_income[colKey],
-      });
+      selected.push({ key: `ni:${colKey}`, rIdx: 9999, colKey, expected: problem.net_income[colKey] });
     }
   });
 
@@ -163,10 +228,7 @@ function buildBlankMap(problem) {
 
   const map = new Map();
   selected.forEach((item, idx) => {
-    map.set(item.key, {
-      num: String(idx + 1).padStart(2, "0"),
-      expected: item.expected,
-    });
+    map.set(item.key, { num: String(idx + 1).padStart(2, "0"), expected: item.expected });
   });
   return map;
 }
@@ -184,7 +246,8 @@ function closeAdjModal() {
 
 /* ---------- List Screen ---------- */
 function renderListScreen() {
-  stopTimer();
+  finalizeReview(false);
+  stopAllTimers();
   closeAdjModal();
   state.inQuiz = false;
   state.graded = false;
@@ -209,7 +272,6 @@ function renderListScreen() {
     btn.type = "button";
     btn.className = `problem-card ${isPassed ? "is-passed" : ""}`;
 
-    // 「合格済み」または「未合格」の2区分のみ（改行なし）
     const statusBadge = isPassed
       ? `<span class="badge badge-green">合格済み</span>`
       : `<span class="badge badge-gray">未合格</span>`;
@@ -262,6 +324,7 @@ function startProblem(index) {
   const prob = state.problems[index];
   if (!prob) return;
 
+  finalizeReview(false);
   closeAdjModal();
   state.currentProblem = prob;
   state.currentIndex = index;
@@ -294,6 +357,13 @@ function startProblem(index) {
   el.gradeBtn.textContent = "採点して解説を見る";
   el.resetBtn.disabled = false;
 
+  // 解説確認ボックスの初期化
+  el.reviewConfirmBox.classList.remove("is-done");
+  el.reviewConfirmText.textContent =
+    "解答・解説を確認しています（確認時間も累積学習時間として計測中）。確認が終わったら右のボタンを押してください。";
+  el.finishReviewBtn.disabled = false;
+  el.finishReviewBtn.textContent = "✅ 解答・解説を確認し終わった";
+
   const isLast = index >= state.problems.length - 1;
   el.resultNextBtn.textContent = isLast ? "問題選択に戻る" : "次の問題へ →";
   el.bottomNextBtn.textContent = isLast ? "問題選択に戻る" : "次の問題へ進む →";
@@ -301,7 +371,7 @@ function startProblem(index) {
 
   renderWorksheetTable(prob);
   updateFilledProgress();
-  startTimer();
+  startSolveTimer();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -428,7 +498,6 @@ function renderWorksheetTable(prob) {
   });
   frag.appendChild(niTr);
 
-  // 合計行（採点対象外：自分で検算用に自由入力できる）
   const grandTr = document.createElement("tr");
   grandTr.className = "row-grand-total";
   grandTr.id = "grand-total-row";
@@ -448,7 +517,6 @@ function renderWorksheetTable(prob) {
   el.wsTableBody.innerHTML = "";
   el.wsTableBody.appendChild(frag);
 
-  // 採点欄・合計メモ欄の両方に自動カンマ＆フォント自動調整をバインド
   const allInputs = Array.from(el.wsTableBody.querySelectorAll(".amt-input"));
   allInputs.forEach((inp, idx) => {
     const isGraded = inp.classList.contains("graded-input");
@@ -495,7 +563,7 @@ function gradeCurrentProblem() {
     if (!ok) return;
   }
 
-  stopTimer();
+  stopSolveTimer();
   state.graded = true;
   const prob = state.currentProblem;
   let correctCount = 0;
@@ -521,7 +589,6 @@ function gradeCurrentProblem() {
     }
   });
 
-  // 合計行（採点対象外）はロックし、参考正解合計を下部に表示
   const totalInputs = Array.from(el.wsTableBody.querySelectorAll(".total-memo-input"));
   totalInputs.forEach((inp) => {
     inp.value = window.AppCommon.formatCurrencyInput(inp.value);
@@ -544,14 +611,23 @@ function gradeCurrentProblem() {
   });
 
   const rate = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-  const rec = window.AppCommon.saveSeisanhyoResult(prob.id, correctCount, total, state.elapsedSec);
+  const saved = window.AppCommon.saveSeisanhyoResult(
+    prob.id,
+    prob.title,
+    correctCount,
+    total,
+    state.elapsedSec
+  );
+  const rec = saved.record;
+  state.currentLogId = saved.logId;
+
   const feedback = window.AppCommon.getOzawaGradeFeedback(rate);
 
   el.resultBanner.classList.remove("hidden", "is-pass", "is-fail");
   el.resultBanner.classList.add(feedback.passed ? "is-pass" : "is-fail");
   el.resultJudgePill.textContent = feedback.judgeLabel;
   el.resultScoreText.textContent = `${correctCount} / ${total}点（${rate}%）`;
-  el.resultTimeBadge.textContent = `⏱ ${window.AppCommon.formatDuration(state.elapsedSec)}`;
+  el.resultTimeBadge.textContent = `⏱ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)}`;
   el.resultSubText.textContent =
     `過去最高：${window.AppCommon.formatScoreLabel(rec.bestScore, rec.bestTotal, rec.bestRate)} / ${window.AppCommon.formatDuration(rec.bestTimeSec)}（演習 ${rec.attempts}回目）`;
 
@@ -564,6 +640,9 @@ function gradeCurrentProblem() {
 
   renderExplanations(prob);
   el.explainSection.classList.remove("hidden");
+
+  // 解説確認時間の計測を開始
+  startReviewTimer();
   el.resultBanner.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -614,6 +693,7 @@ function renderExplanations(prob) {
 }
 
 function goNextProblem() {
+  finalizeReview(false);
   if (!state.problems.length) return;
   if (state.currentIndex >= state.problems.length - 1) {
     renderListScreen();
@@ -637,13 +717,16 @@ function escapeHtml(str) {
 }
 
 // Navigation & Guard listeners
-el.headerBrandLink.addEventListener("click", navigateToHome);
-el.headerHomeBtn.addEventListener("click", navigateToHome);
+el.headerBrandLink.addEventListener("click", (e) => navigateToUrl("index.html", e));
+el.headerHomeBtn.addEventListener("click", (e) => navigateToUrl("index.html", e));
+el.headerBokiBtn.addEventListener("click", (e) => navigateToUrl("boki3.html", e));
 el.headerBackListBtn.addEventListener("click", navigateToList);
 el.bottomListBtn.addEventListener("click", navigateToList);
 
-// Browser close / reload guard while solving
 window.addEventListener("beforeunload", (e) => {
+  if (state.graded && !state.reviewCompleted) {
+    finalizeReview(false);
+  }
   if (isSolvingNow() && !state.bypassUnloadWarning) {
     e.preventDefault();
     e.returnValue = "";
@@ -654,7 +737,11 @@ window.addEventListener("beforeunload", (e) => {
 el.randomAllBtn.addEventListener("click", startRandomProblem);
 el.gradeBtn.addEventListener("click", gradeCurrentProblem);
 el.resetBtn.addEventListener("click", handleResetClick);
-el.resultRetryBtn.addEventListener("click", () => startProblem(state.currentIndex));
+el.finishReviewBtn.addEventListener("click", () => finalizeReview(true));
+el.resultRetryBtn.addEventListener("click", () => {
+  finalizeReview(false);
+  startProblem(state.currentIndex);
+});
 el.resultNextBtn.addEventListener("click", goNextProblem);
 el.bottomNextBtn.addEventListener("click", goNextProblem);
 

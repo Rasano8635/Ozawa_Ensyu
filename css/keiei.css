@@ -1,0 +1,659 @@
+/* =========================================================
+   経営分析演習 専用スタイル (v7)
+   ========================================================= */
+
+/* Mode Switch Tabs */
+.keiei-hero-card {
+  background: linear-gradient(135deg, #ffffff 0%, var(--sky-pale) 100%);
+  margin-bottom: 18px;
+}
+
+.keiei-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.keiei-hero-top h2 {
+  margin: 4px 0 4px;
+  font-size: 1.35rem;
+  color: var(--navy);
+}
+
+.keiei-hero-top p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--sky-soft);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sky);
+  margin-bottom: 18px;
+}
+
+.mode-tab-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 11px 14px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.mode-tab-btn.active {
+  background: #ffffff;
+  color: var(--navy);
+  box-shadow: 0 2px 8px rgba(18, 44, 82, 0.1);
+}
+
+/* Chapter Filter Chips */
+.chip-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.filter-chip {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--navy);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.filter-chip.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+/* Selection Action Bar (Multi-select list mode) */
+.selection-bar {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 30;
+  background: rgba(235, 245, 253, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.selection-bar-info {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.selection-bar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Problem Template List */
+.keiei-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.keiei-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 15px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.keiei-item:hover {
+  border-color: var(--blue);
+}
+
+.keiei-item.is-selected {
+  border-color: var(--blue);
+  background: var(--sky-pale);
+}
+
+.keiei-item-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.keiei-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--navy);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.keiei-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.keiei-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.keiei-item-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.4;
+}
+
+.keiei-item-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Random Mode Form */
+.random-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.form-block h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--navy);
+}
+
+.chapter-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.chapter-check-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.chapter-check-tile input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--navy);
+}
+
+.count-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.count-input {
+  width: 96px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 9px;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+  color: var(--navy);
+  font-family: inherit;
+}
+
+.random-status-box {
+  background: var(--sky-pale);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 15px;
+  font-size: 0.88rem;
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.random-warn-box {
+  background: var(--warn-bg);
+  border: 1.5px solid var(--warn-border);
+  border-radius: 10px;
+  padding: 12px 15px;
+  font-size: 0.86rem;
+  color: var(--warn-text);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* 有価証券報告書 準備画面 */
+.prep-card {
+  max-width: 720px;
+  margin: 12px auto;
+  text-align: center;
+  padding: 32px 26px;
+  border: 2px solid var(--blue);
+  background: linear-gradient(180deg, #ffffff 0%, var(--sky-pale) 100%);
+}
+
+.prep-company-box {
+  background: #ffffff;
+  border: 2px solid var(--navy);
+  border-radius: 16px;
+  padding: 22px 20px;
+  margin: 18px 0 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.prep-code-badge {
+  display: inline-block;
+  background: var(--navy);
+  color: #ffffff;
+  font-family: "Consolas", "SFMono-Regular", monospace;
+  font-size: 0.92rem;
+  font-weight: 800;
+  padding: 4px 14px;
+  border-radius: 999px;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.prep-company-name {
+  margin: 0 0 6px;
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.prep-company-period {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.prep-guide {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin: 0 0 22px;
+  line-height: 1.7;
+}
+
+.prep-meta-strip {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.prep-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Exercise Sticky Bar */
+.keiei-sticky-bar {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 35;
+  background: rgba(235, 245, 253, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  box-shadow: 0 4px 14px rgba(18, 44, 82, 0.08);
+}
+
+.keiei-company-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--navy);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.86rem;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timer-pill.is-reviewing {
+  background: #d97706;
+}
+
+/* Question Card */
+.keiei-q-card {
+  max-width: 820px;
+  margin: 0 auto 18px;
+}
+
+.keiei-q-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.keiei-q-text {
+  margin: 0 0 18px;
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.keiei-answer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.keiei-input-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.keiei-num-input {
+  flex: 1;
+  min-width: 200px;
+  max-width: 340px;
+  padding: 13px 16px;
+  border: 2px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.keiei-num-input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(45, 100, 179, 0.18);
+}
+
+.keiei-num-input:disabled {
+  background: #f8fafc;
+  color: var(--muted);
+}
+
+.keiei-unit-label {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.keiei-input-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Answer Reveal Card (正誤表示なし・模範解答＋回答者の解答＋途中式) */
+.reveal-card {
+  max-width: 820px;
+  margin: 0 auto 18px;
+  border: 2px solid var(--blue);
+  background: #ffffff;
+}
+
+.reveal-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.reveal-box {
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--border);
+  background: var(--sky-pale);
+}
+
+.reveal-box.is-model {
+  background: linear-gradient(135deg, var(--sky-soft) 0%, #dcecfb 100%);
+  border-color: var(--blue);
+}
+
+.reveal-box-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--blue);
+  margin-bottom: 4px;
+}
+
+.reveal-box-val {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.reveal-formula-wrap {
+  background: #f8fbff;
+  border: 1.5px solid var(--border);
+  border-left: 4px solid var(--navy);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+
+.reveal-formula-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.reveal-formula-text {
+  margin: 0;
+  font-family: "Consolas", "SFMono-Regular", "Meiryo", monospace;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--navy-deep);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reveal-confirm-area {
+  background: var(--warn-bg);
+  border: 1.5px solid var(--warn-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+}
+
+.reveal-confirm-note {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--warn-text);
+}
+
+/* Turn Summary Screen */
+.summary-card {
+  max-width: 780px;
+  margin: 12px auto;
+}
+
+.summary-mentor-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--sky-pale);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 16px 0 18px;
+}
+
+.summary-mentor-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--sky);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 4px 4px 0;
+  flex-shrink: 0;
+}
+
+.summary-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.summary-stat-box {
+  background: var(--sky-pale);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  text-align: center;
+}
+
+.summary-stat-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.summary-stat-val {
+  display: block;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.summary-log-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 640px) {
+  .mode-tabs {
+    grid-template-columns: 1fr;
+  }
+  .keiei-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .keiei-item-right {
+    justify-content: flex-end;
+  }
+  .reveal-compare-grid {
+    grid-template-columns: 1fr;
+  }
+  .prep-card {
+    padding: 22px 16px;
+  }
+  .prep-company-name {
+    font-size: 1.25rem;
+  }
+  .summary-mentor-wrap {
+    width: 78px;
+    height: 78px;
+  }
+}
