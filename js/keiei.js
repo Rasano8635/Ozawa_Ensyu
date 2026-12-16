@@ -46,6 +46,7 @@ const el = {
 
   keieiAttemptsSummary: document.getElementById("keiei-attempts-summary"),
   keieiCoverageSummary: document.getElementById("keiei-coverage-summary"),
+  keieiTemplateSummary: document.getElementById("keiei-template-summary"),
   tabListBtn: document.getElementById("tab-list-btn"),
   tabRandomBtn: document.getElementById("tab-random-btn"),
   listPanel: document.getElementById("list-panel"),
@@ -92,6 +93,7 @@ const el = {
   revealUserVal: document.getElementById("reveal-user-val"),
   revealModelVal: document.getElementById("reveal-model-val"),
   revealFormulaText: document.getElementById("reveal-formula-text"),
+  revealConfirmNote: document.getElementById("reveal-confirm-note"),
   confirmReviewBtn: document.getElementById("confirm-review-btn"),
 
   summaryCompanyTitle: document.getElementById("summary-company-title"),
@@ -217,9 +219,10 @@ function isSolvingNow() {
 
 function confirmLeaveWhileSolving() {
   if (!isSolvingNow()) return true;
+  if (state.solveTimer) state.solveTimer.suspendForDialog();
   const ok = confirm("解答中ですが、戻ってもよろしいですか？\n（現在の問題の入力内容と経過時間は破棄されます）");
   if (!ok && state.solveTimer) {
-    state.solveTimer.markActive();
+    state.solveTimer.resumeFromDialog(true);
   }
   return ok;
 }
@@ -251,6 +254,8 @@ function refreshSetupHeaderStats() {
   const analytics = window.AppCommon.getKeieiAnalytics(state.questions.length, state.templates.length);
   el.keieiAttemptsSummary.textContent = analytics.totalAttempts;
   el.keieiCoverageSummary.textContent =
+    `${analytics.uniqueQuestions} / ${analytics.totalQuestions}問（${analytics.questionCoverageRate.toFixed(1)}%）`;
+  el.keieiTemplateSummary.textContent =
     `${analytics.uniqueTemplates} / ${analytics.totalTemplates}テーマ（${analytics.templateCoverageRate.toFixed(1)}%）`;
 }
 
@@ -520,7 +525,9 @@ function renderCurrentQuestion() {
 
   showScreen("quiz");
   startSolvePhaseTimer();
-  el.quizAnswerInput.focus();
+  if (window.innerWidth > 768) {
+    el.quizAnswerInput.focus();
+  }
 }
 
 function submitCurrentAnswer() {
@@ -530,10 +537,12 @@ function submitCurrentAnswer() {
   if (rawVal === "-" || rawVal === "." || rawVal === "-.") rawVal = "";
   el.quizAnswerInput.value = rawVal;
 
-  if (rawVal === "") {
-    const ok = confirm("解答欄が未入力ですが、このまま解答と途中式を表示しますか？\n（回答送信として1問カウントされます）");
+  const isUnfilled = rawVal === "";
+  if (isUnfilled) {
+    if (state.solveTimer) state.solveTimer.suspendForDialog();
+    const ok = confirm("解答欄が未入力ですが、このまま解答と途中式を表示しますか？\n（※未入力のため学習記録・回答数にはカウントされません）");
     if (!ok) {
-      if (state.solveTimer) state.solveTimer.markActive();
+      if (state.solveTimer) state.solveTimer.resumeFromDialog(true);
       return;
     }
   }
@@ -545,25 +554,36 @@ function submitCurrentAnswer() {
   el.quizAnswerInput.disabled = true;
   el.quizSignBtn.disabled = true;
   el.submitAnswerBtn.disabled = true;
-  el.submitAnswerBtn.textContent = "回答送信済み（下で解答と途中式を確認）";
+  el.submitAnswerBtn.textContent = isUnfilled
+    ? "解答を表示済み（未入力のため記録対象外）"
+    : "回答送信済み（下で解答と途中式を確認）";
 
-  const logId = window.AppCommon.recordKeieiAnswer({
-    uid: q.uid,
-    qid: q.qid,
-    companyId: q.company_id,
-    companyName: q.company_name,
-    chapterNo: q.chapter_no,
-    chapterName: q.chapter_name,
-    label: q.label,
-    solveSec: state.solveSec,
-    userAnswer: rawVal,
-  });
+  // 方針②-2：未入力送信は記録から除外する（recordKeieiAnswerがnullを返す）
+  const logId = isUnfilled
+    ? null
+    : window.AppCommon.recordKeieiAnswer({
+        uid: q.uid,
+        qid: q.qid,
+        companyId: q.company_id,
+        companyName: q.company_name,
+        chapterNo: q.chapter_no,
+        chapterName: q.chapter_name,
+        label: q.label,
+        solveSec: state.solveSec,
+        userAnswer: rawVal,
+      });
   state.currentLogId = logId;
 
   const unitSuffix = q.unit ? ` ${q.unit}` : "";
-  el.revealUserVal.textContent = rawVal !== "" ? `${window.AppCommon.formatDecimalDisplay(rawVal)}${unitSuffix}` : "（未入力）";
+  el.revealUserVal.textContent = !isUnfilled
+    ? `${window.AppCommon.formatDecimalDisplay(rawVal)}${unitSuffix}`
+    : "（未入力・記録対象外）";
   el.revealModelVal.textContent = `${window.AppCommon.formatNumber(q.answer)}${unitSuffix}`;
   el.revealFormulaText.textContent = q.formula || "（途中式データなし）";
+
+  el.revealConfirmNote.textContent = logId
+    ? "※解答と途中式の確認時間も累積学習時間として計測しています（30秒以上無操作で一時停止）。確認が終わったら下のボタンを押してください。"
+    : "※未入力のため今回の問題は学習記録・累積時間にはカウントされません。確認が終わったら下のボタンを押してください。";
 
   const isLast = state.turnIdx >= state.turnQueue.length - 1;
   el.confirmReviewBtn.textContent = isLast
@@ -572,7 +592,12 @@ function submitCurrentAnswer() {
 
   el.confirmReviewBtn.disabled = false;
   el.revealCard.classList.remove("hidden");
-  startReviewPhaseTimer();
+  if (logId) {
+    startReviewPhaseTimer();
+  } else {
+    state.reviewSec = 0;
+    renderTimerUI();
+  }
   el.revealCard.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -581,9 +606,12 @@ function confirmReviewAndProceed() {
   el.confirmReviewBtn.disabled = true;
   const q = state.turnQueue[state.turnIdx];
   const userAns = el.quizAnswerInput.value;
+  const recorded = Boolean(state.currentLogId);
 
-  if (state.reviewTimer) {
+  if (state.reviewTimer && state.reviewTimer.isRunning()) {
     state.reviewSec = state.reviewTimer.stop();
+  } else {
+    state.reviewSec = 0;
   }
   state.answered = false;
 
@@ -599,9 +627,10 @@ function confirmReviewAndProceed() {
     unit: q.unit,
     userAnswer: userAns,
     modelAnswer: q.answer,
-    solveSec: state.solveSec,
-    reviewSec: state.reviewSec,
-    totalSec: state.solveSec + state.reviewSec,
+    recorded,
+    solveSec: recorded ? state.solveSec : 0,
+    reviewSec: recorded ? state.reviewSec : 0,
+    totalSec: recorded ? state.solveSec + state.reviewSec : 0,
   });
 
   if (state.turnIdx + 1 < state.turnQueue.length) {
@@ -614,25 +643,34 @@ function confirmReviewAndProceed() {
 
 function openSummaryScreen() {
   stopAllTimers();
-  const totalSolve = state.turnRecords.reduce((a, r) => a + r.solveSec, 0);
-  const totalReview = state.turnRecords.reduce((a, r) => a + r.reviewSec, 0);
+  const recordedList = state.turnRecords.filter((r) => r.recorded);
+  const totalSolve = recordedList.reduce((a, r) => a + r.solveSec, 0);
+  const totalReview = recordedList.reduce((a, r) => a + r.reviewSec, 0);
   const totalStudy = totalSolve + totalReview;
 
   el.summaryCompanyTitle.textContent = `${state.turnCompany.name}（${state.turnCompany.code}／${state.turnCompany.period}）`;
-  el.summaryStatCount.textContent = `${state.turnRecords.length} 問`;
+  el.summaryStatCount.textContent =
+    recordedList.length === state.turnRecords.length
+      ? `${recordedList.length} 問`
+      : `${recordedList.length} / ${state.turnRecords.length} 問（記録）`;
   el.summaryStatSolve.textContent = window.AppCommon.formatDuration(totalSolve);
   el.summaryStatReview.textContent = window.AppCommon.formatDuration(totalReview);
   el.summaryStatTotal.textContent = window.AppCommon.formatDuration(totalStudy);
 
-  window.AppCommon.setOzawaAvatar(el.summaryMentorAvatar, "laugh");
+  window.AppCommon.setOzawaAvatar(el.summaryMentorAvatar, recordedList.length > 0 ? "laugh" : "default");
   el.summaryMentorText.textContent =
-    `お疲れさま！${state.turnCompany.name}の有価証券報告書を使って ${state.turnRecords.length}問（学習時間 ${window.AppCommon.formatDuration(totalStudy)}）しっかり取り組めたね。数字の背景にある企業の特徴も意識してみるとさらに理解が深まるよ！`;
+    recordedList.length > 0
+      ? `お疲れさま！${state.turnCompany.name}の有価証券報告書を使って ${recordedList.length}問（学習時間 ${window.AppCommon.formatDuration(totalStudy)}）しっかり取り組めたね。数字の背景にある企業の特徴も意識してみるとさらに理解が深まるよ！`
+      : `確認お疲れさま！今回は未入力での確認だったから、次はぜひ電卓で手を動かして計算してみよう！`;
 
   el.summaryLogList.innerHTML = state.turnRecords
     .map((r, i) => {
       const unitSuf = r.unit ? ` ${r.unit}` : "";
-      const uStr = r.userAnswer ? `${escapeHtml(window.AppCommon.formatDecimalDisplay(r.userAnswer))}${escapeHtml(unitSuf)}` : "未入力";
+      const uStr = r.userAnswer
+        ? `${escapeHtml(window.AppCommon.formatDecimalDisplay(r.userAnswer))}${escapeHtml(unitSuf)}`
+        : "未入力（記録対象外）";
       const mStr = `${window.AppCommon.formatNumber(r.modelAnswer)}${escapeHtml(unitSuf)}`;
+      const timeStr = r.recorded ? `⏱ ${window.AppCommon.formatDuration(r.totalSec)}` : "記録なし";
       return `
         <div class="summary-log-item">
           <div>
@@ -640,7 +678,7 @@ function openSummaryScreen() {
             <strong>${i + 1}. ${escapeHtml(r.label)}</strong>
           </div>
           <div style="font-variant-numeric: tabular-nums; color: var(--muted);">
-            あなた：<strong>${uStr}</strong> ／ 模範：<strong>${mStr}</strong> ／ ⏱ ${window.AppCommon.formatDuration(r.totalSec)}
+            あなた：<strong>${uStr}</strong> ／ 模範：<strong>${mStr}</strong> ／ ${timeStr}
           </div>
         </div>
       `;
@@ -664,6 +702,8 @@ el.tabListBtn.addEventListener("click", () => {
   state.setupMode = "list";
   el.tabListBtn.classList.add("active");
   el.tabRandomBtn.classList.remove("active");
+  el.tabListBtn.setAttribute("aria-selected", "true");
+  el.tabRandomBtn.setAttribute("aria-selected", "false");
   el.listPanel.classList.remove("hidden");
   el.randomPanel.classList.add("hidden");
 });
@@ -672,6 +712,8 @@ el.tabRandomBtn.addEventListener("click", () => {
   state.setupMode = "random";
   el.tabRandomBtn.classList.add("active");
   el.tabListBtn.classList.remove("active");
+  el.tabRandomBtn.setAttribute("aria-selected", "true");
+  el.tabListBtn.setAttribute("aria-selected", "false");
   el.randomPanel.classList.remove("hidden");
   el.listPanel.classList.add("hidden");
   updateRandomAvailability();
@@ -723,15 +765,17 @@ el.quizSignBtn.addEventListener("click", () => {
   window.AppCommon.toggleDecimalSign(el.quizAnswerInput);
 });
 
+let lastKeieiCompEndAt = 0;
 el.quizAnswerInput.addEventListener("input", (e) => {
   if (e.isComposing) return;
   window.AppCommon.applyDecimalFormatWithCaret(el.quizAnswerInput);
 });
 el.quizAnswerInput.addEventListener("compositionend", () => {
+  lastKeieiCompEndAt = Date.now();
   window.AppCommon.applyDecimalFormatWithCaret(el.quizAnswerInput);
 });
 el.quizAnswerInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.isComposing && !state.answered) {
+  if (e.key === "Enter" && !window.AppCommon.isImeEnterEvent(e, lastKeieiCompEndAt) && !state.answered) {
     e.preventDefault();
     submitCurrentAnswer();
   }
@@ -750,6 +794,7 @@ el.summaryRetrySameBtn.addEventListener("click", () => {
     prepareTurnFromQids(state.lastConfig.qids, state.lastConfig, prevCompId);
   } else {
     state.randomChapters = new Set(state.lastConfig.chapters);
+    el.randomCountInput.value = String(state.lastConfig.count);
     renderRandomChapterGrid();
     prepareTurnRandom(state.lastConfig.count, prevCompId);
   }
@@ -758,6 +803,7 @@ el.summaryBackSetupBtn.addEventListener("click", returnToSetup);
 
 el.headerBackSetupBtn.addEventListener("click", returnToSetup);
 function navigateHome(e) {
+  if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   if (e) e.preventDefault();
   if (!confirmLeaveWhileSolving()) return;
   finalizeCurrentReviewIfPending();
@@ -775,13 +821,13 @@ el.resumeTimerBtn.addEventListener("click", () => {
 
 window.addEventListener("pagehide", () => {
   if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewTimer) {
-    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getEffectiveSeconds());
   }
 });
 
 window.addEventListener("beforeunload", (e) => {
   if (state.phase === "quiz" && state.answered && state.currentLogId && state.reviewTimer) {
-    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getEffectiveSeconds());
   }
   if (isSolvingNow() && !state.bypassUnloadWarning) {
     e.preventDefault();

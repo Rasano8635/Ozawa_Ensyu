@@ -833,3 +833,28 @@ a {
   color: #475569;
   border: 1px solid #cbd5e1;
 }
+
+/* 精算表演習中のスマホ幅はヘッダーの3ボタン折り返しによる縦圧迫を防ぐ */
+@media (max-width: 640px) {
+  body.in-seisanhyo-quiz #header-boki-btn {
+    display: none;
+  }
+}
+
+/* 無効試行バッジ（学習記録テーブル用） */
+.attempt-chip.is-invalid-attempt {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
+.attempt-invalid-tag {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #991b1b;
+  background: #fee2e2;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 3px;
+}

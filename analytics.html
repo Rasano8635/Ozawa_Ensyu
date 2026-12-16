@@ -34,7 +34,7 @@
           <span class="badge badge-navy">STUDY ANALYTICS</span>
           <h2>学習記録・効果検証データ</h2>
           <p>
-            重回帰分析用の「有効解答数（仕訳換算）」（全入力完了＆最低解答時間[仕訳5秒／精算表1分]達成・正誤不問）に加え、延べ回答数・網羅率・累積学習時間（30秒無操作で自動一時停止）・試行履歴と伸び率を確認できます。
+            重回帰分析用の「有効解答数（仕訳換算）」（全入力完了＆最低解答時間[仕訳5秒／精算表1分]達成・正誤不問）に加え、延べ回答数・網羅率・累積学習時間（30秒無操作で一時停止）・有効試行ベースの伸び率を確認できます。
           </p>
         </div>
         <div class="export-actions">
@@ -65,8 +65,9 @@
           <span id="kpi-seisan-coverage" class="kpi-value" style="font-size:1.05rem;">0.0%</span>
         </div>
         <div class="kpi-tile">
-          <span class="kpi-label">経営分析 テーマ網羅率</span>
+          <span class="kpi-label">経営分析 網羅率（168問）</span>
           <span id="kpi-keiei-coverage" class="kpi-value" style="font-size:1.05rem;">0.0%</span>
+          <span id="kpi-keiei-template-sub" class="kpi-sub">テーマ 0/42 (0.0%)</span>
         </div>
         <div class="kpi-tile">
           <span class="kpi-label">仕訳 網羅率</span>
@@ -77,15 +78,15 @@
 
     <!-- 階層切替タブ：日商簿記3級（精算表／仕訳） vs 経営分析 -->
     <div class="hier-tabs" role="tablist">
-      <button type="button" id="tab-boki3-btn" class="hier-tab-btn active">📘 日商簿記3級（精算表・仕訳）</button>
-      <button type="button" id="tab-keiei-btn" class="hier-tab-btn">📊 経営分析（上場4社）</button>
+      <button type="button" id="tab-boki3-btn" class="hier-tab-btn active" role="tab" aria-selected="true">📘 日商簿記3級（精算表・仕訳）</button>
+      <button type="button" id="tab-keiei-btn" class="hier-tab-btn" role="tab" aria-selected="false">📊 経営分析（上場4社）</button>
     </div>
 
     <!-- 簿記3級パネル -->
     <section id="boki3-panel">
       <div class="sub-tabs" role="tablist">
-        <button type="button" id="sub-seisan-btn" class="sub-tab-btn active">精算表演習</button>
-        <button type="button" id="sub-shiwake-btn" class="sub-tab-btn">仕訳演習</button>
+        <button type="button" id="sub-seisan-btn" class="sub-tab-btn active" role="tab" aria-selected="true">精算表演習</button>
+        <button type="button" id="sub-shiwake-btn" class="sub-tab-btn" role="tab" aria-selected="false">仕訳演習</button>
       </div>
 
       <div id="seisan-detail-box" class="card domain-card"></div>

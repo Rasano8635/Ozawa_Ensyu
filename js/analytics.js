@@ -1,9 +1,9 @@
 /**
- * 学習記録・分析データ画面ロジック (v7)
- * - 階層表示：全体サマリー ／ 経営分析 ／ 日商簿記3級（仕訳・精算表）
- * - 同一問題の1回目・2回目…の試行履歴（正答率・解答時間・解説確認時間）＆伸び率表示
- * - サマリーコピー、詳細生ログCSV・伸び率サマリーCSVダウンロード
- * - PC⇄スマホ同期（同期コード・同期URL・JSONファイルによる重複排除マージ）
+ * 学習記録・分析データ画面ロジック (v12)
+ * - 階層表示：全体サマリー ／ 日商簿記3級（精算表・仕訳）／ 経営分析（168問基準メイン＋42テーマ併記）
+ * - 方針④-1・④-2準拠：簿記3級の初回→最新伸び率＆最高正答率は有効試行のみから算出（無効試行に[無効]マーク表示）
+ * - iOS Safari対応：同期コード／同期URLを事前生成キャッシュし、クリック時は同期処理で確実にクリップボードコピー
+ * - CSV出力（JST +09:00 統一・Blob URL遅延解放）・複数タブ＆戻る(bfcache)自動追従
  */
 
 const state = {
@@ -13,8 +13,11 @@ const state = {
     keieiQuestions: window.AppCommon.DEFAULT_KEIEI_TOTAL,
     keieiTemplates: window.AppCommon.DEFAULT_KEIEI_TEMPLATES,
   },
-  activeDomain: "boki3", // "boki3" | "keiei"
-  activeBokiSub: "seisanhyo", // "seisanhyo" | "shiwake"
+  activeDomain: "boki3",
+  activeBokiSub: "seisanhyo",
+  cachedSyncCode: "",
+  syncCacheVersion: 0,
+  exportFeedbackTimerId: null,
 };
 
 const el = {
@@ -25,6 +28,7 @@ const el = {
   kpiStudyBreakdown: document.getElementById("kpi-study-breakdown"),
   kpiSeisanCoverage: document.getElementById("kpi-seisan-coverage"),
   kpiKeieiCoverage: document.getElementById("kpi-keiei-coverage"),
+  kpiKeieiTemplateSub: document.getElementById("kpi-keiei-template-sub"),
   kpiShiwakeCoverage: document.getElementById("kpi-shiwake-coverage"),
 
   copyReportBtn: document.getElementById("copy-report-btn"),
@@ -43,7 +47,6 @@ const el = {
   shiwakeDetailBox: document.getElementById("shiwake-detail-box"),
   keieiDetailBox: document.getElementById("keiei-detail-box"),
 
-  // Sync elements
   copySyncCodeBtn: document.getElementById("copy-sync-code-btn"),
   copySyncUrlBtn: document.getElementById("copy-sync-url-btn"),
   downloadBackupBtn: document.getElementById("download-backup-btn"),
@@ -72,25 +75,36 @@ function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") 
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // iOS Safari / Firefox でダウンロード開始前に無効化されないよう遅延解放
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {}
+/**
+ * ユーザージェスチャー内で同期的にコピーを開始する（iOS Safari互換）
+ */
+function copyTextFromGesture(text) {
+  // 1) navigator.clipboard.writeText をジェスチャー同期スタック内で即時開始
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => copyTextExecCommand(text));
+  }
+  return Promise.resolve(copyTextExecCommand(text));
+}
+
+function copyTextExecCommand(text) {
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
     ta.style.opacity = "0";
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
+    ta.setSelectionRange(0, text.length);
     const ok = document.execCommand("copy");
     ta.remove();
     return Boolean(ok);
@@ -99,9 +113,25 @@ async function copyText(text) {
   }
 }
 
-function formatGrowthBadge(pointDiff, growthPct) {
+function refreshSyncCodeCache() {
+  const ver = ++state.syncCacheVersion;
+  // 同期的に即使えるフォールバック版を先に用意し、すぐ裏でgzip版へ差し替える
+  state.cachedSyncCode = window.AppCommon.exportSyncCodeSync();
+  window.AppCommon.exportSyncCode()
+    .then((gzCode) => {
+      if (ver === state.syncCacheVersion && gzCode) {
+        state.cachedSyncCode = gzCode;
+      }
+    })
+    .catch(() => {});
+}
+
+function formatGrowthBadge(pointDiff, growthPct, validAttemptCount) {
+  if (validAttemptCount === 0) {
+    return `<span class="growth-flat">—（有効解答なし）</span>`;
+  }
   if (pointDiff === null || pointDiff === undefined) {
-    return `<span class="growth-flat">—（1回のみ）</span>`;
+    return `<span class="growth-flat">—（有効1回のみ）</span>`;
   }
   const sign = pointDiff > 0 ? "+" : "";
   const cls = pointDiff > 0 ? "growth-pos" : pointDiff < 0 ? "growth-neg" : "growth-flat";
@@ -116,18 +146,20 @@ function renderSeisanPanel(se) {
   const rs = se.repeatSummary;
   const repeatText =
     rs.repeatCount > 0
-      ? `初回 ${rs.avgFirstRate}% → 最新 ${rs.avgLatestRate}%（${rs.avgPointDiff >= 0 ? "+" : ""}${rs.avgPointDiff}pt）`
-      : "2回以上解いた問題で自動算出";
+      ? `初回 ${window.AppCommon.formatRateText(rs.avgFirstRate)} → 最新 ${window.AppCommon.formatRateText(rs.avgLatestRate)}（${rs.avgPointDiff >= 0 ? "+" : ""}${rs.avgPointDiff}pt）`
+      : "有効2回以上で自動算出";
 
-  let tableHtml = `<div class="empty-state">まだ精算表の回答履歴がありません。精算表演習で1問採点すると、ここに試行ごとの履歴と伸び率が表示されます。</div>`;
+  let tableHtml = `<div class="empty-state">まだ精算表の回答履歴がありません。精算表演習で1問採点すると、ここに試行ごとの履歴と有効試行ベースの伸び率が表示されます。</div>`;
   if (se.problemRows.length > 0) {
     const bodyRows = se.problemRows
       .map((r) => {
         const chips = r.attempts
-          .map(
-            (a) =>
-              `<span class="attempt-chip">${a.attemptNo}回目: ${window.AppCommon.formatRateText(a.accuracyRate)} / 解答${window.AppCommon.formatDuration(a.solveSec)} / 確認${window.AppCommon.formatDuration(a.reviewSec)}</span>`
-          )
+          .map((a) => {
+            const v = window.AppCommon._resolveLogValidEquiv(a);
+            const invTag = v.isValid ? "" : `<span class="attempt-invalid-tag">無効</span>`;
+            const cls = v.isValid ? "attempt-chip" : "attempt-chip is-invalid-attempt";
+            return `<span class="${cls}">${invTag}${a.attemptNo}回目: ${window.AppCommon.formatRateText(a.accuracyRate)} / 解答${window.AppCommon.formatDuration(a.solveSec)} / 確認${window.AppCommon.formatDuration(a.reviewSec)}</span>`;
+          })
           .join("");
         return `
           <tr>
@@ -137,7 +169,7 @@ function renderSeisanPanel(se) {
             <td class="num">${window.AppCommon.formatRateText(r.firstRate)}</td>
             <td class="num">${window.AppCommon.formatRateText(r.latestRate)}</td>
             <td class="num"><strong>${window.AppCommon.formatRateText(r.bestRate)}</strong></td>
-            <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct)}</td>
+            <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct, r.validAttemptCount)}</td>
             <td class="num">${window.AppCommon.formatDurationDelta(r.timeDiffSec)}</td>
             <td><div class="attempt-chip-list">${chips}</div></td>
           </tr>
@@ -146,7 +178,7 @@ function renderSeisanPanel(se) {
       .join("");
 
     tableHtml = `
-      <p class="table-scroll-note">※表は左右にスクロールできます</p>
+      <p class="table-scroll-note">※表は左右にスクロールできます（初回・最新・最高・伸び率は有効試行のみで算出）</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -154,9 +186,9 @@ function renderSeisanPanel(se) {
               <th>問題</th>
               <th class="num">回数</th>
               <th class="num">有効(換算)</th>
-              <th class="num">初回</th>
-              <th class="num">最新</th>
-              <th class="num">最高</th>
+              <th class="num">初回(有効)</th>
+              <th class="num">最新(有効)</th>
+              <th class="num">最高(有効)</th>
               <th class="num">正答率の伸び</th>
               <th class="num">解答時間変化</th>
               <th>試行別履歴（正答率・解答時間・解説確認時間）</th>
@@ -171,7 +203,7 @@ function renderSeisanPanel(se) {
   el.seisanDetailBox.innerHTML = `
     <div class="domain-head">
       <h3>日商簿記3級｜精算表演習</h3>
-      <span class="badge badge-green">合格基準：70%以上</span>
+      <span class="badge badge-green">合格基準：厳密70.0%以上</span>
     </div>
     <div class="overall-kpi-grid">
       <div class="kpi-tile" style="border-color: var(--blue); background: var(--sky-pale);">
@@ -194,9 +226,9 @@ function renderSeisanPanel(se) {
         <span class="kpi-sub">解答 ${window.AppCommon.formatDuration(se.totalSolveSec)} ＋ 確認 ${window.AppCommon.formatDuration(se.totalReviewSec)}</span>
       </div>
       <div class="kpi-tile">
-        <span class="kpi-label">反復演習の平均伸び</span>
-        <span class="kpi-value" style="font-size: 0.98rem;">${repeatText}</span>
-        <span class="kpi-sub">${rs.repeatTimeCount > 0 ? `時間変化平均: ${window.AppCommon.formatDurationDelta(rs.avgTimeDiffSec)}` : "対象: 複数回解答した問題"}</span>
+        <span class="kpi-label">反復演習の平均伸び（有効のみ）</span>
+        <span class="kpi-value" style="font-size: 0.96rem;">${repeatText}</span>
+        <span class="kpi-sub">${rs.repeatTimeCount > 0 ? `最高平均 ${window.AppCommon.formatRateText(rs.avgBestRate)} ／ 時間変化 ${window.AppCommon.formatDurationDelta(rs.avgTimeDiffSec)}` : "対象: 有効解答2回以上の問題"}</span>
       </div>
     </div>
     <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${Math.min(100, se.coverageRate)}%;"></div></div>
@@ -208,8 +240,8 @@ function renderShiwakePanel(sh) {
   const rs = sh.repeatSummary;
   const repeatText =
     rs.repeatCount > 0
-      ? `初回 ${rs.avgFirstRate}% → 最新 ${rs.avgLatestRate}%（${rs.avgPointDiff >= 0 ? "+" : ""}${rs.avgPointDiff}pt）`
-      : "仕訳統合後に自動算出";
+      ? `初回 ${window.AppCommon.formatRateText(rs.avgFirstRate)} → 最新 ${window.AppCommon.formatRateText(rs.avgLatestRate)}（${rs.avgPointDiff >= 0 ? "+" : ""}${rs.avgPointDiff}pt）`
+      : "有効2回以上で自動算出";
 
   let chHtml = "";
   if (sh.byChapter.length > 0) {
@@ -230,15 +262,17 @@ function renderShiwakePanel(sh) {
     `;
   }
 
-  let tableHtml = `<div class="empty-state">仕訳モジュールの統合・演習後に、ここに章別集計および問題別の試行履歴・伸び率が自動表示されます。</div>`;
+  let tableHtml = `<div class="empty-state">仕訳モジュールの統合・演習後に、ここに章別集計および問題別の試行履歴・有効試行ベースの伸び率が自動表示されます。</div>`;
   if (sh.problemRows.length > 0) {
     const bodyRows = sh.problemRows
       .map((r) => {
         const chips = r.attempts
-          .map(
-            (a) =>
-              `<span class="attempt-chip">${a.attemptNo}回目: ${a.accuracyRate === 100 ? "正解" : "不正解"} / ${window.AppCommon.formatDuration(a.solveSec)}</span>`
-          )
+          .map((a) => {
+            const v = window.AppCommon._resolveLogValidEquiv(a);
+            const invTag = v.isValid ? "" : `<span class="attempt-invalid-tag">無効</span>`;
+            const cls = v.isValid ? "attempt-chip" : "attempt-chip is-invalid-attempt";
+            return `<span class="${cls}">${invTag}${a.attemptNo}回目: ${a.accuracyRate === 100 ? "正解" : "不正解"} / ${window.AppCommon.formatDuration(a.solveSec)}</span>`;
+          })
           .join("");
         return `
           <tr>
@@ -248,14 +282,15 @@ function renderShiwakePanel(sh) {
             <td class="num"><strong>${r.validJournalEquiv}</strong> (${r.validAttemptCount}回)</td>
             <td class="num">${window.AppCommon.formatRateText(r.firstRate)}</td>
             <td class="num">${window.AppCommon.formatRateText(r.latestRate)}</td>
-            <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct)}</td>
+            <td class="num"><strong>${window.AppCommon.formatRateText(r.bestRate)}</strong></td>
+            <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct, r.validAttemptCount)}</td>
             <td><div class="attempt-chip-list">${chips}</div></td>
           </tr>
         `;
       })
       .join("");
     tableHtml = `
-      <p class="table-scroll-note">※表は左右にスクロールできます</p>
+      <p class="table-scroll-note">※表は左右にスクロールできます（初回・最新・最高・伸び率は有効試行のみで算出）</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -264,8 +299,9 @@ function renderShiwakePanel(sh) {
               <th>章</th>
               <th class="num">回数</th>
               <th class="num">有効(換算)</th>
-              <th class="num">初回</th>
-              <th class="num">最新</th>
+              <th class="num">初回(有効)</th>
+              <th class="num">最新(有効)</th>
+              <th class="num">最高(有効)</th>
               <th class="num">伸び</th>
               <th>試行履歴</th>
             </tr>
@@ -302,8 +338,9 @@ function renderShiwakePanel(sh) {
         <span class="kpi-sub">解答 ${window.AppCommon.formatDuration(sh.totalSolveSec)} ＋ 確認 ${window.AppCommon.formatDuration(sh.totalReviewSec)}</span>
       </div>
       <div class="kpi-tile">
-        <span class="kpi-label">反復演習の平均伸び</span>
-        <span class="kpi-value" style="font-size: 0.98rem;">${repeatText}</span>
+        <span class="kpi-label">反復演習の平均伸び（有効のみ）</span>
+        <span class="kpi-value" style="font-size: 0.96rem;">${repeatText}</span>
+        <span class="kpi-sub">対象: 有効解答2回以上の問題</span>
       </div>
     </div>
     <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${Math.min(100, sh.coverageRate)}%;"></div></div>
@@ -313,6 +350,16 @@ function renderShiwakePanel(sh) {
 }
 
 function renderKeieiPanel(ke) {
+  const rs = ke.repeatSummary;
+  const timeChangeText =
+    rs.repeatTimeCount > 0
+      ? `${window.AppCommon.formatDurationDelta(rs.avgTimeDiffSec)}`
+      : "2回以上で自動算出";
+  const timeChangeSub =
+    rs.repeatTimeCount > 0
+      ? `初回平均 ${window.AppCommon.formatDuration(rs.avgFirstSolveSec)} → 最新 ${window.AppCommon.formatDuration(rs.avgLatestSolveSec)}`
+      : "対象: 同一企業×設問を2回以上";
+
   let breakdownHtml = "";
   if (ke.byCompany.length > 0 || ke.byChapter.length > 0) {
     breakdownHtml += `
@@ -323,7 +370,7 @@ function renderKeieiPanel(ke) {
             (c) => `
             <div class="breakdown-tile">
               <div class="breakdown-tile-title">${escapeHtml(c.companyName)}</div>
-              <div class="breakdown-tile-meta">延べ ${c.attempts}問（網羅 ${c.uniqueSolved}問） ／ ⏱ ${window.AppCommon.formatDuration(c.studySec)}</div>
+              <div class="breakdown-tile-meta">延べ ${c.attempts}問（網羅 ${c.uniqueSolved} / 42問） ／ ⏱ ${window.AppCommon.formatDuration(c.studySec)}</div>
             </div>
           `
           )
@@ -336,7 +383,7 @@ function renderKeieiPanel(ke) {
             (ch) => `
             <div class="breakdown-tile">
               <div class="breakdown-tile-title">${escapeHtml(ch.chapterName)}</div>
-              <div class="breakdown-tile-meta">延べ ${ch.attempts}問（${ch.uniqueTemplates}テーマ） ／ ⏱ ${window.AppCommon.formatDuration(ch.studySec)}</div>
+              <div class="breakdown-tile-meta">延べ ${ch.attempts}問（${ch.uniqueQuestions}問・${ch.uniqueTemplates}テーマ） ／ ⏱ ${window.AppCommon.formatDuration(ch.studySec)}</div>
             </div>
           `
           )
@@ -345,7 +392,7 @@ function renderKeieiPanel(ke) {
     `;
   }
 
-  let tableHtml = `<div class="empty-state">まだ経営分析の回答履歴がありません。経営分析演習で解答を送信すると、企業別・章別の集計と解答時間履歴がここに記録されます。</div>`;
+  let tableHtml = `<div class="empty-state">まだ経営分析の回答履歴がありません。経営分析演習で数値を入力して解答を送信すると、企業別・章別の集計と解答時間履歴がここに記録されます（未入力送信は記録対象外）。</div>`;
   if (ke.problemRows.length > 0) {
     const bodyRows = ke.problemRows
       .map((r) => {
@@ -392,12 +439,13 @@ function renderKeieiPanel(ke) {
   el.keieiDetailBox.innerHTML = `
     <div class="domain-head">
       <h3>経営分析演習（4社・全${ke.totalQuestions}問）</h3>
-      <span class="badge badge-navy">正誤非表示・自己確認方式</span>
+      <span class="badge badge-navy">正誤非表示・未入力除外</span>
     </div>
     <div class="overall-kpi-grid">
-      <div class="kpi-tile">
-        <span class="kpi-label">延べ回答問題数</span>
-        <span class="kpi-value">${ke.totalAttempts} 問</span>
+      <div class="kpi-tile" style="border-color: var(--blue); background: var(--sky-pale);">
+        <span class="kpi-label" style="color: var(--blue);">網羅率（全${ke.totalQuestions}問基準・メイン）</span>
+        <span class="kpi-value">${ke.questionCoverageRate.toFixed(1)}%</span>
+        <span class="kpi-sub">${ke.uniqueQuestions} / ${ke.totalQuestions} 問</span>
       </div>
       <div class="kpi-tile">
         <span class="kpi-label">設問テーマ網羅率</span>
@@ -405,17 +453,22 @@ function renderKeieiPanel(ke) {
         <span class="kpi-sub">${ke.uniqueTemplates} / ${ke.totalTemplates} テーマ</span>
       </div>
       <div class="kpi-tile">
-        <span class="kpi-label">企業×設問 網羅率</span>
-        <span class="kpi-value">${ke.questionCoverageRate.toFixed(1)}%</span>
-        <span class="kpi-sub">${ke.uniqueQuestions} / ${ke.totalQuestions} 問</span>
+        <span class="kpi-label">延べ回答問題数</span>
+        <span class="kpi-value">${ke.totalAttempts} 問</span>
+        <span class="kpi-sub">未入力送信は除外</span>
       </div>
       <div class="kpi-tile">
         <span class="kpi-label">累積学習時間</span>
         <span class="kpi-value">${window.AppCommon.formatDuration(ke.totalStudySec)}</span>
         <span class="kpi-sub">解答 ${window.AppCommon.formatDuration(ke.totalSolveSec)} ＋ 確認 ${window.AppCommon.formatDuration(ke.totalReviewSec)}</span>
       </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">反復演習の平均時間変化</span>
+        <span class="kpi-value" style="font-size: 1.02rem;">${timeChangeText}</span>
+        <span class="kpi-sub">${timeChangeSub}</span>
+      </div>
     </div>
-    <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${Math.min(100, ke.templateCoverageRate)}%;"></div></div>
+    <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${Math.min(100, ke.questionCoverageRate)}%;"></div></div>
     ${breakdownHtml}
     ${tableHtml}
   `;
@@ -431,18 +484,22 @@ function renderAll() {
   el.kpiStudyBreakdown.textContent =
     `解答 ${window.AppCommon.formatDuration(all.totalSolveSec)} ＋ 確認 ${window.AppCommon.formatDuration(all.totalReviewSec)}`;
   el.kpiSeisanCoverage.textContent = `${all.seisanhyo.coverageRate.toFixed(1)}% (${all.seisanhyo.uniqueSolved}/${all.seisanhyo.totalProblems})`;
-  el.kpiKeieiCoverage.textContent = `${all.keiei.templateCoverageRate.toFixed(1)}% (${all.keiei.uniqueTemplates}/${all.keiei.totalTemplates})`;
+  el.kpiKeieiCoverage.textContent = `${all.keiei.questionCoverageRate.toFixed(1)}% (${all.keiei.uniqueQuestions}/${all.keiei.totalQuestions})`;
+  el.kpiKeieiTemplateSub.textContent = `テーマ ${all.keiei.uniqueTemplates}/${all.keiei.totalTemplates} (${all.keiei.templateCoverageRate.toFixed(1)}%)`;
   el.kpiShiwakeCoverage.textContent = `${all.shiwake.coverageRate.toFixed(1)}% (${all.shiwake.uniqueSolved}/${all.shiwake.totalProblems})`;
 
   renderSeisanPanel(all.seisanhyo);
   renderShiwakePanel(all.shiwake);
   renderKeieiPanel(all.keiei);
+  refreshSyncCodeCache();
 }
 
 function setDomainTab(domain) {
   state.activeDomain = domain;
   el.tabBoki3Btn.classList.toggle("active", domain === "boki3");
   el.tabKeieiBtn.classList.toggle("active", domain === "keiei");
+  el.tabBoki3Btn.setAttribute("aria-selected", String(domain === "boki3"));
+  el.tabKeieiBtn.setAttribute("aria-selected", String(domain === "keiei"));
   el.boki3Panel.classList.toggle("hidden", domain !== "boki3");
   el.keieiPanel.classList.toggle("hidden", domain !== "keiei");
 }
@@ -451,6 +508,8 @@ function setBokiSubTab(sub) {
   state.activeBokiSub = sub;
   el.subSeisanBtn.classList.toggle("active", sub === "seisanhyo");
   el.subShiwakeBtn.classList.toggle("active", sub === "shiwake");
+  el.subSeisanBtn.setAttribute("aria-selected", String(sub === "seisanhyo"));
+  el.subShiwakeBtn.setAttribute("aria-selected", String(sub === "shiwake"));
   el.seisanDetailBox.classList.toggle("hidden", sub !== "seisanhyo");
   el.shiwakeDetailBox.classList.toggle("hidden", sub !== "shiwake");
 }
@@ -461,16 +520,22 @@ el.tabKeieiBtn.addEventListener("click", () => setDomainTab("keiei"));
 el.subSeisanBtn.addEventListener("click", () => setBokiSubTab("seisanhyo"));
 el.subShiwakeBtn.addEventListener("click", () => setBokiSubTab("shiwake"));
 
-el.copyReportBtn.addEventListener("click", async () => {
-  const ok = await copyText(window.AppCommon.buildAnalyticsReportText(state.counts));
-  el.exportFeedback.classList.remove("hidden", "is-err");
-  if (ok) {
-    el.exportFeedback.textContent = "✅ 集計サマリーをコピーしました！";
-  } else {
-    el.exportFeedback.classList.add("is-err");
-    el.exportFeedback.textContent = "コピーに失敗しました。ブラウザの権限設定をご確認ください。";
-  }
-  setTimeout(() => el.exportFeedback.classList.add("hidden"), 2500);
+el.copyReportBtn.addEventListener("click", () => {
+  const reportText = window.AppCommon.buildAnalyticsReportText(state.counts);
+  copyTextFromGesture(reportText).then((ok) => {
+    el.exportFeedback.classList.remove("hidden", "is-err");
+    if (ok) {
+      el.exportFeedback.textContent = "✅ 集計サマリーをコピーしました！";
+    } else {
+      el.exportFeedback.classList.add("is-err");
+      el.exportFeedback.textContent = "コピーに失敗しました。ブラウザの権限設定をご確認ください。";
+    }
+    if (state.exportFeedbackTimerId !== null) clearTimeout(state.exportFeedbackTimerId);
+    state.exportFeedbackTimerId = setTimeout(() => {
+      el.exportFeedback.classList.add("hidden");
+      state.exportFeedbackTimerId = null;
+    }, 2500);
+  });
 });
 
 el.downloadRawCsvBtn.addEventListener("click", () => {
@@ -485,21 +550,22 @@ el.downloadGrowthCsvBtn.addEventListener("click", () => {
   downloadTextFile(`ozawa_growth_summary_${stamp}.csv`, csv, "text/csv;charset=utf-8");
 });
 
-/* ---------- PC <-> Phone Sync Handlers (gzipコンパクトV2対応) ---------- */
-el.copySyncCodeBtn.addEventListener("click", async () => {
-  const code = await window.AppCommon.exportSyncCode();
-  const ok = await copyText(code);
-  el.syncExportMsg.classList.remove("hidden", "is-err");
-  if (ok) {
-    el.syncExportMsg.textContent = "✅ 同期コードをコピーしました！LINEやSlackの自分メモに貼り、もう一方の端末で読み込んでください。";
-  } else {
-    el.syncExportMsg.classList.add("is-err");
-    el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
-  }
+/* ---------- PC <-> Phone Sync Handlers (同期ジェスチャー内で即コピー＝iOS Safari対応) ---------- */
+el.copySyncCodeBtn.addEventListener("click", () => {
+  const code = state.cachedSyncCode || window.AppCommon.exportSyncCodeSync();
+  copyTextFromGesture(code).then((ok) => {
+    el.syncExportMsg.classList.remove("hidden", "is-err");
+    if (ok) {
+      el.syncExportMsg.textContent = "✅ 同期コードをコピーしました！LINEやSlackの自分メモに貼り、もう一方の端末で読み込んでください。";
+    } else {
+      el.syncExportMsg.classList.add("is-err");
+      el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
+    }
+  });
 });
 
-el.copySyncUrlBtn.addEventListener("click", async () => {
-  const code = await window.AppCommon.exportSyncCode();
+el.copySyncUrlBtn.addEventListener("click", () => {
+  const code = state.cachedSyncCode || window.AppCommon.exportSyncCodeSync();
   const baseUrl = window.location.href.split("#")[0].split("?")[0];
   const syncUrl = `${baseUrl}#sync=${encodeURIComponent(code)}`;
   if (syncUrl.length > 7500) {
@@ -508,14 +574,15 @@ el.copySyncUrlBtn.addEventListener("click", async () => {
     el.syncExportMsg.textContent = "記録件数が非常に多いためURL長の上限を超えました。「同期コードをコピー」または「JSONファイル保存」を使ってください。";
     return;
   }
-  const ok = await copyText(syncUrl);
-  el.syncExportMsg.classList.remove("hidden", "is-err");
-  if (ok) {
-    el.syncExportMsg.textContent = "✅ 同期用URL（圧縮済み）をコピーしました！もう一方の端末のブラウザで開くと自動で統合できます。";
-  } else {
-    el.syncExportMsg.classList.add("is-err");
-    el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
-  }
+  copyTextFromGesture(syncUrl).then((ok) => {
+    el.syncExportMsg.classList.remove("hidden", "is-err");
+    if (ok) {
+      el.syncExportMsg.textContent = "✅ 同期用URL（圧縮済み）をコピーしました！もう一方の端末のブラウザで開くと自動で統合できます。";
+    } else {
+      el.syncExportMsg.classList.add("is-err");
+      el.syncExportMsg.textContent = "クリップボードへのコピーに失敗しました。「JSONファイル保存」をご利用ください。";
+    }
+  });
 });
 
 el.downloadBackupBtn.addEventListener("click", () => {

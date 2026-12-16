@@ -203,14 +203,16 @@ function isSolvingNow() {
 
 function confirmLeaveWhileSolving() {
   if (!isSolvingNow()) return true;
+  if (state.solveTimer) state.solveTimer.suspendForDialog();
   const ok = confirm("解答中ですが、戻ってもよろしいですか？\n（入力した内容と経過時間は破棄されます）");
   if (!ok && state.solveTimer) {
-    state.solveTimer.markActive();
+    state.solveTimer.resumeFromDialog(true);
   }
   return ok;
 }
 
 function navigateToUrl(url, e) {
+  if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   if (e) e.preventDefault();
   if (!confirmLeaveWhileSolving()) return;
   finalizeReview(false);
@@ -279,6 +281,7 @@ function renderListScreen() {
   el.fabAdjBtn.classList.add("hidden");
   el.headerBackListBtn.classList.add("hidden");
   el.listScreen.classList.remove("hidden");
+  document.body.classList.remove("in-seisanhyo-quiz");
 
   const progress = window.AppCommon.getSeisanhyoProgress();
   let passed = 0;
@@ -358,6 +361,7 @@ function startProblem(index) {
 
   el.listScreen.classList.add("hidden");
   el.quizScreen.classList.remove("hidden");
+  document.body.classList.add("in-seisanhyo-quiz");
   el.fabAdjBtn.classList.remove("hidden");
   el.headerBackListBtn.classList.remove("hidden");
 
@@ -543,17 +547,23 @@ function renderWorksheetTable(prob) {
   const allInputs = Array.from(el.wsTableBody.querySelectorAll(".amt-input"));
   allInputs.forEach((inp, idx) => {
     const isGraded = inp.classList.contains("graded-input");
+    let lastCompEndAt = 0;
     inp.addEventListener("input", (e) => {
       if (e.isComposing) return;
       window.AppCommon.applyCurrencyFormatWithCaret(inp);
       if (isGraded) updateFilledProgress();
     });
     inp.addEventListener("compositionend", () => {
+      lastCompEndAt = Date.now();
       window.AppCommon.applyCurrencyFormatWithCaret(inp);
       if (isGraded) updateFilledProgress();
     });
     inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) {
+      if (window.AppCommon.handleCurrencyCommaDeletion(e, inp)) {
+        if (isGraded) updateFilledProgress();
+        return;
+      }
+      if (e.key === "Enter" && !window.AppCommon.isImeEnterEvent(e, lastCompEndAt)) {
         e.preventDefault();
         if (idx + 1 < allInputs.length) {
           allInputs[idx + 1].focus();
@@ -582,9 +592,10 @@ function gradeCurrentProblem() {
   const { inputs, filled, total } = getGradedInputStats();
   const unfilled = total - filled;
   if (unfilled > 0) {
+    if (state.solveTimer) state.solveTimer.suspendForDialog();
     const ok = confirm(`まだ未入力の採点マスが ${unfilled} 個あります。このまま採点して解説を見ますか？\n（※全マス入力完了でない場合、有効解答数（仕訳換算）のカウント対象外になります）`);
     if (!ok) {
-      if (state.solveTimer) state.solveTimer.markActive();
+      if (state.solveTimer) state.solveTimer.resumeFromDialog(true);
       return;
     }
   }
@@ -693,8 +704,9 @@ function gradeCurrentProblem() {
 
 function handleResetClick() {
   if (state.graded || state.currentIndex < 0) return;
+  if (state.solveTimer) state.solveTimer.suspendForDialog();
   const ok = confirm("入力した金額（合計欄・計算メモ含む）をすべてリセットしてもよろしいですか？\n（※タイマーはリセットされません）");
-  if (state.solveTimer) state.solveTimer.markActive();
+  if (state.solveTimer) state.solveTimer.resumeFromDialog(true);
   if (!ok) return;
 
   const allInputs = Array.from(el.wsTableBody.querySelectorAll(".amt-input"));
@@ -776,13 +788,13 @@ el.resumeTimerBtn.addEventListener("click", () => {
 
 window.addEventListener("pagehide", () => {
   if (state.graded && !state.reviewCompleted && state.currentLogId && state.reviewTimer) {
-    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getEffectiveSeconds());
   }
 });
 
 window.addEventListener("beforeunload", (e) => {
   if (state.graded && !state.reviewCompleted && state.currentLogId && state.reviewTimer) {
-    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getSeconds());
+    window.AppCommon.updateStudyReviewSec(state.currentLogId, state.reviewTimer.getEffectiveSeconds());
   }
   if (isSolvingNow() && !state.bypassUnloadWarning) {
     e.preventDefault();

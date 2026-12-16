@@ -42,13 +42,14 @@
         </div>
         <div class="module-stats">
           <span>延べ回答数：<strong id="keiei-attempts-summary">0</strong> 問</span>
-          <span>設問テーマ網羅：<strong id="keiei-coverage-summary">0 / 42テーマ（0.0%）</strong></span>
+          <span>網羅率（全168問）：<strong id="keiei-coverage-summary">0 / 168問（0.0%）</strong></span>
+          <span>テーマ網羅：<strong id="keiei-template-summary">0 / 42テーマ（0.0%）</strong></span>
         </div>
       </div>
 
       <div class="mode-tabs" role="tablist">
-        <button type="button" id="tab-list-btn" class="mode-tab-btn active">📋 問題一覧から選ぶ（1問・複数連続）</button>
-        <button type="button" id="tab-random-btn" class="mode-tab-btn">🎲 章・全体からランダム出題</button>
+        <button type="button" id="tab-list-btn" class="mode-tab-btn active" role="tab" aria-selected="true">📋 問題一覧から選ぶ（1問・複数連続）</button>
+        <button type="button" id="tab-random-btn" class="mode-tab-btn" role="tab" aria-selected="false">🎲 章・全体からランダム出題</button>
       </div>
 
       <!-- タブ1：問題一覧 -->
@@ -153,7 +154,7 @@
       <!-- 30秒無操作 一時停止バナー（固定オーバーレイ：レイアウトズレなし） -->
       <div id="keiei-idle-pause-banner" class="idle-pause-banner hidden" role="status" aria-live="polite">
         <div class="idle-pause-text">
-          <span>⏸ 30秒以上操作がなかったため、無操作分を差し引いて時間計測を停止しています</span>
+          <span>⏸ 30秒以上操作がないため、時間計測を一時停止しています</span>
           <small>画面のクリック・入力・ホイール操作、または右のボタンで計測を再開します</small>
         </div>
         <button type="button" id="keiei-resume-timer-btn" class="btn-resume-timer">▶ 計測を再開</button>
@@ -173,7 +174,7 @@
             <input type="text" id="quiz-answer-input" class="keiei-num-input" inputmode="decimal" autocomplete="off" placeholder="数値を入力" />
             <span id="quiz-unit-label" class="keiei-unit-label">%</span>
           </div>
-          <p class="keiei-input-hint">※半角数字・小数点・マイナス記号に対応しています（四捨五入の丸め方による差異を考慮し、正誤判定ではなく模範解答と途中式を比較確認する形式です）。</p>
+          <p class="keiei-input-hint">※半角数字・小数点・マイナス記号に対応しています。桁数の指定がない場合は、小数第4位を四捨五入して小数第3位までを目安に算出してください（正誤判定ではなく模範解答と途中式を比較確認する形式です／未入力のまま送信した場合は学習記録から除外されます）。</p>
           <div>
             <button type="button" id="submit-answer-btn" class="btn btn-primary btn-lg btn-full">解答を見る（回答を送信）</button>
           </div>
@@ -201,7 +202,7 @@
         </div>
 
         <div class="reveal-confirm-area">
-          <p class="reveal-confirm-note">
+          <p id="reveal-confirm-note" class="reveal-confirm-note">
             ※解答と途中式の確認時間も累積学習時間として計測しています（30秒以上無操作で自動一時停止）。確認が終わったら下のボタンを押してください。
           </p>
           <button type="button" id="confirm-review-btn" class="btn btn-success btn-lg btn-full">
