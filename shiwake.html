@@ -88,14 +88,16 @@
       </section>
 
       <section id="quiz-screen" class="shiwake-screen" hidden aria-labelledby="quiz-title">
-        <div class="shiwake-quiz-top">
-          <div><p class="shiwake-eyebrow">JOURNAL ENTRY PRACTICE</p><h1 id="quiz-title" tabindex="-1">仕訳問題</h1></div>
-          <div class="shiwake-quiz-meta">
-            <span id="shiwake-timer-pill" class="shiwake-timer-pill" aria-live="off">⏱ 00分00秒</span>
-            <div id="quiz-position" class="shiwake-position"></div>
+        <div class="shiwake-quiz-sticky">
+          <div class="shiwake-quiz-top">
+            <div><p class="shiwake-eyebrow">JOURNAL ENTRY PRACTICE</p><h1 id="quiz-title" tabindex="-1">仕訳問題</h1></div>
+            <div class="shiwake-quiz-meta">
+              <span id="shiwake-timer-pill" class="shiwake-timer-pill" aria-live="off">⏱ 00分00秒</span>
+              <div id="quiz-position" class="shiwake-position"></div>
+            </div>
           </div>
+          <div id="quiz-progress" class="shiwake-progress" role="progressbar" aria-label="演習の進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="quiz-progress-fill"></div></div>
         </div>
-        <div id="quiz-progress" class="shiwake-progress" role="progressbar" aria-label="演習の進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="quiz-progress-fill"></div></div>
 
         <article class="shiwake-panel shiwake-question-card">
           <div class="shiwake-badges"><span id="question-chapter" class="shiwake-badge"></span><span id="question-difficulty" class="shiwake-badge shiwake-badge-accent"></span></div>
@@ -105,7 +107,7 @@
 
         <section class="shiwake-panel shiwake-answer-card" aria-labelledby="answer-title">
           <div class="shiwake-section-heading"><div><span class="shiwake-step">ANSWER</span><h2 id="answer-title">解答欄</h2></div></div>
-          <p class="shiwake-help">使わない行は空欄のままで解答できます。科目と金額はセットで入力してください。仕訳不要の問題はすべて空欄で解答します。残高や利益などは解説で確認できます。</p>
+          <p class="shiwake-help">使わない行は空欄のままで解答できます（4行以上必要な場合は下の「＋ 行を追加」を使用）。科目と金額はセットで入力してください。仕訳不要の問題はすべて空欄で解答します。残高や利益などは解説で確認できます。</p>
           <div id="answer-parts" class="shiwake-answer-parts"></div>
           <p id="answer-error" class="shiwake-answer-error" role="alert" hidden></p>
           <div class="shiwake-quiz-actions">
@@ -119,6 +121,10 @@
             <div id="feedback-status" class="shiwake-feedback-status"></div>
             <span id="feedback-valid-pill" class="shiwake-valid-pill is-valid"></span>
           </div>
+          <div id="user-entries-wrap" class="shiwake-user-entries-wrap">
+            <h2 class="shiwake-sub-heading">あなたの解答</h2>
+            <div id="user-entries" class="shiwake-correct-parts"></div>
+          </div>
           <h2 id="feedback-title">正解の仕訳</h2>
           <div id="correct-entries" class="shiwake-correct-parts"></div>
           <div class="shiwake-explanation"><h3>この問題のポイント</h3><p id="question-intent"></p><h3>解説</h3><p id="question-explanation"></p></div>
@@ -130,8 +136,8 @@
       <section id="result-screen" class="shiwake-screen" hidden aria-labelledby="result-title">
         <div class="shiwake-intro"><p class="shiwake-eyebrow">SESSION COMPLETE</p><h1 id="result-title" tabindex="-1">演習結果</h1><p>今回の結果を確認して、苦手な問題をもう一度解いてみましょう。</p></div>
         <div class="shiwake-panel shiwake-result-summary">
-          <div>
-            <div>
+          <div class="shiwake-result-left">
+            <div class="shiwake-result-scores">
               <span id="result-score" class="shiwake-score"></span>
               <span id="result-rate" class="shiwake-rate"></span>
             </div>

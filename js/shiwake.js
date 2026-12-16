@@ -467,7 +467,57 @@
     });
   }
 
-  function revealAnswer(correct, skipped, allFieldsFilled = true) {
+  function renderUserEntries(problem, actualParts, skipped) {
+    const container = $('user-entries');
+    container.replaceChildren();
+    if (skipped) {
+      const note = document.createElement('p');
+      note.className = 'shiwake-user-empty-note';
+      note.textContent = '（スキップしたため未解答）';
+      container.append(note);
+      return;
+    }
+    const expectedParts = answerParts(problem);
+    const list = Array.isArray(actualParts) ? actualParts : [];
+    expectedParts.forEach((expPart, index) => {
+      const act = list[index] || { debit: [], credit: [] };
+      const section = document.createElement('section');
+      section.className = 'shiwake-correct-part';
+      if (expectedParts.length > 1) {
+        const heading = document.createElement('h3');
+        heading.textContent = expPart.label || `仕訳${index + 1}`;
+        section.append(heading);
+      }
+      if (act.debit.length === 0 && act.credit.length === 0) {
+        const note = document.createElement('p');
+        note.className = 'shiwake-user-empty-note';
+        note.textContent = '（空欄／仕訳なし）';
+        section.append(note);
+      } else {
+        const wrap = document.createElement('div'); wrap.className = 'shiwake-correct-table-wrap';
+        const table = document.createElement('table'); table.className = 'shiwake-correct-table';
+        const thead = document.createElement('thead');
+        const headings = document.createElement('tr');
+        ['借方科目', '金額', '貸方科目', '金額'].forEach((name) => {
+          const cell = document.createElement('th'); cell.scope = 'col'; cell.textContent = name; headings.append(cell);
+        });
+        thead.append(headings);
+        const body = document.createElement('tbody');
+        const rowCount = Math.max(act.debit.length, act.credit.length);
+        for (let i = 0; i < rowCount; i++) {
+          const row = document.createElement('tr');
+          const debit = act.debit[i], credit = act.credit[i];
+          [debit?.account || '', debit ? formatNonNegAmount(debit.amount) : '', credit?.account || '', credit ? formatNonNegAmount(credit.amount) : '']
+            .forEach((value) => { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); });
+          body.append(row);
+        }
+        table.append(thead, body); wrap.append(table); section.append(wrap);
+      }
+      container.append(section);
+    });
+  }
+
+  function revealAnswer(correct, skipped, allFieldsFilled = true, actualParts = null) {
     if (state.submitted) return;
     state.submitted = true;
     state.skippedCurrent = Boolean(skipped);
@@ -501,7 +551,7 @@
       correct,
       skipped: Boolean(skipped),
       logId,
-      isValid: Boolean(savedLog && savedLog.isValidAnswer),
+      isValid: Boolean(logId && savedLog && savedLog.isValidAnswer),
       solveSec: skipped ? 0 : state.solveSec,
       reviewSec: 0,
     });
@@ -516,6 +566,9 @@
     if (skipped) {
       validPill.classList.add('is-invalid');
       validPill.textContent = '記録対象外（スキップ）';
+    } else if (!logId) {
+      validPill.classList.add('is-invalid');
+      validPill.textContent = '保存失敗（学習記録に未反映）';
     } else if (savedLog && savedLog.isValidAnswer) {
       validPill.classList.add('is-valid');
       validPill.textContent = '有効解答（仕訳換算）+1';
@@ -534,6 +587,7 @@
       reviewNote.textContent = '※解説の確認時間も累積学習時間として計測しています（30秒以上無操作で一時停止）。確認が終わったら下のボタンを押してください。';
     }
 
+    renderUserEntries(problem, actualParts, skipped);
     renderCorrectEntries(problem);
     $('question-intent').textContent = problem.intent;
     $('question-explanation').textContent = problem.explanation;
@@ -569,6 +623,17 @@
     }
     $('answer-error').hidden = true;
 
+    // 空欄・片側のみのパートがある場合は誤送信防止の確認を出す（仕訳不要問題のネタバレにならない中立文言）
+    const hasEmptyOrOneSidedPart = actual.some((part) => part.debit.length === 0 || part.credit.length === 0);
+    if (hasEmptyOrOneSidedPart) {
+      if (state.solveTimer) state.solveTimer.suspendForDialog();
+      const ok = confirm('借方・貸方のいずれかが空欄の解答欄があります。このまま解答しますか？\n（※仕訳不要の問題であればそのまま解答してください。それ以外の問題では不正解・有効解答対象外になります）');
+      if (!ok) {
+        if (state.solveTimer) state.solveTimer.resumeFromDialog(true);
+        return;
+      }
+    }
+
     // 必要な解答欄の入力完了判定（仕訳不要問題＝期待仕訳が空のパートは空欄送信で入力完了扱い）
     const allFieldsFilled = expected.every((expPart, idx) => {
       const actPart = actual[idx];
@@ -583,7 +648,7 @@
     const variants = [expected, ...(problem.alternatives || []).map((variant) => variant.parts || [variant])];
     const correct = variants.some((parts) => parts.length === actual.length && parts.every((part, index) =>
       equalEntries(actual[index].debit, part.debit) && equalEntries(actual[index].credit, part.credit)));
-    revealAnswer(correct, false, allFieldsFilled);
+    revealAnswer(correct, false, allFieldsFilled, actual);
   }
 
   function renderResults() {
@@ -596,7 +661,7 @@
     const totalReview = state.results.reduce((a, r) => a + (r.reviewSec || 0), 0);
 
     $('result-score').textContent = `${correct} / ${total} 問正解`;
-    $('result-rate').textContent = `正答率 ${window.AppCommon.formatRateText(window.AppCommon.calcScoreRate(correct, total))}`;
+    $('result-rate').textContent = `正答率 ${window.AppCommon.formatRateText(window.AppCommon.calcPureRate1(correct, total))}`;
     $('result-meta').textContent = `有効解答（仕訳換算）：+${validCount} ／ 今回学習時間：${window.AppCommon.formatDuration(totalSolve + totalReview)}（解答 ${window.AppCommon.formatDuration(totalSolve)} ＋ 確認 ${window.AppCommon.formatDuration(totalReview)}）`;
     $('result-message').textContent = correct === total ? '全問正解です。よくできました！' : '間違えた問題は、復習でもう一度挑戦できます。';
 
@@ -647,7 +712,16 @@
       if (matches.length) startSession(shuffle(matches));
     });
     $('submit-button').addEventListener('click', submitAnswer);
-    $('skip-button').addEventListener('click', () => revealAnswer(false, true, false));
+    $('skip-button').addEventListener('click', () => {
+      if (state.submitted) return;
+      if (state.solveTimer) state.solveTimer.suspendForDialog();
+      const ok = confirm('この問題をスキップして答えを見ますか？\n（※入力内容は破棄され、学習記録・回答数にはカウントされません）');
+      if (!ok) {
+        if (state.solveTimer) state.solveTimer.resumeFromDialog(true);
+        return;
+      }
+      revealAnswer(false, true, false, null);
+    });
     $('next-button').addEventListener('click', () => {
       if ($('next-button').disabled) return;
       $('next-button').disabled = true;

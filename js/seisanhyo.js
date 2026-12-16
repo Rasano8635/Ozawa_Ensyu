@@ -676,7 +676,10 @@ function gradeCurrentProblem() {
   el.resultTimeBadge.textContent = `⏱ 解答 ${window.AppCommon.formatDuration(state.elapsedSec)}`;
 
   el.resultValidPill.classList.remove("is-valid", "is-invalid");
-  if (log.isValidAnswer) {
+  if (!saved.logId) {
+    el.resultValidPill.classList.add("is-invalid");
+    el.resultValidPill.textContent = "保存失敗（学習記録に未反映）";
+  } else if (log.isValidAnswer) {
     el.resultValidPill.classList.add("is-valid");
     el.resultValidPill.textContent = `有効解答（仕訳換算）+${log.validJournalEquiv}`;
   } else {

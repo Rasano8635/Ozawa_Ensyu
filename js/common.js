@@ -1,5 +1,5 @@
 /**
- * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v13)
+ * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v14)
  * - 単一定義テーブル（APP_CONFIG）による仕様一元管理
  * - 30秒無操作で「引かずにそのまま止める」アクティブタイマー（30秒以降の非アクティブ時間は計測しない）
  *   ※confirmダイアログ一時停止保護、裏タブ復帰時の誤解除防止、冪等stop()対応
@@ -121,6 +121,16 @@ function calcCoverageRate(uniqueCount, totalCount) {
   return Math.round((capped / t) * 1000) / 10;
 }
 
+/**
+ * 純粋な小数第1位パーセンテージ算出（仕訳セッション正答率など合格ライン補正不要の箇所用）
+ */
+function calcPureRate1(numerator, denominator) {
+  const num = Number(numerator) || 0;
+  const den = Number(denominator) || 0;
+  if (den <= 0) return 0;
+  return Math.round((num / den) * 1000) / 10;
+}
+
 function formatRateText(rate) {
   if (rate === null || rate === undefined || Number.isNaN(Number(rate))) return "—";
   const r = Math.round(Number(rate) * 10) / 10;
@@ -136,9 +146,16 @@ function safeTimeMs(ts) {
 /**
  * ログの時系列ソート比較関数（同一秒・同一ミリ秒時は logId で決定論的にタイブレーク）
  */
+function extractLogIdMs(logId) {
+  const m = /^L_(\d+)_/.exec(String(logId || ""));
+  return m ? Number(m[1]) : 0;
+}
+
 function compareLogsChrono(a, b) {
   const diff = safeTimeMs(a.timestamp) - safeTimeMs(b.timestamp);
   if (diff !== 0) return diff;
+  const msDiff = extractLogIdMs(a.logId) - extractLogIdMs(b.logId);
+  if (msDiff !== 0) return msDiff;
   return String(a.logId || "").localeCompare(String(b.logId || ""));
 }
 
@@ -326,6 +343,7 @@ window.AppCommon = {
   calcRate1: calcScoreRate,
   calcScoreRate,
   calcCoverageRate,
+  calcPureRate1,
   formatRateText,
   formatJstIso,
   getJstDateStamp,
@@ -1231,7 +1249,7 @@ window.AppCommon = {
     };
   },
 
-  getShiwakeAnalytics(overrideTotal = null) {
+  getShiwakeAnalytics(overrideTotal = null, chapterTotalsMap = null) {
     const store = this._getRawShiwakeStore();
     const logs = this.getStudyLogs().filter((l) => l.subdomain === "shiwake");
     const totalProblems =
@@ -1241,14 +1259,62 @@ window.AppCommon = {
     const uniqueSolved = Math.min(uniqueSet.size, totalProblems);
     const totalAttempts = Math.max(store.totalAttempts, logs.length);
 
-    const byChapter = Object.values(store.chapters)
-      .map((ch) => ({
-        chapterNo: ch.chapterNo,
-        chapterName: ch.chapterName,
-        attempts: Number(ch.attempts) || 0,
-        uniqueSolved: Array.isArray(ch.uniqueIds) ? ch.uniqueIds.length : 0,
-      }))
-      .sort((a, b) => Number(a.chapterNo) - Number(b.chapterNo));
+    // 詳細ログを単一正本として章別内訳を集計（ログ空の旧環境のみ store.chapters にフォールバック）
+    let byChapter = [];
+    if (logs.length > 0) {
+      const chMap = new Map();
+      logs.forEach((l) => {
+        const chKey = l.chapterNo !== undefined && l.chapterNo !== null && String(l.chapterNo) !== ""
+          ? String(l.chapterNo)
+          : "0";
+        if (!chMap.has(chKey)) {
+          chMap.set(chKey, {
+            chapterNo: chKey,
+            chapterName: l.chapterName || `第${chKey}章`,
+            attempts: 0,
+            validCount: 0,
+            uniqueSet: new Set(),
+            studySec: 0,
+          });
+        }
+        const obj = chMap.get(chKey);
+        if (l.chapterName) obj.chapterName = l.chapterName;
+        obj.attempts += 1;
+        if (this._resolveLogValidEquiv(l).isValid) obj.validCount += 1;
+        obj.uniqueSet.add(l.problemId);
+        obj.studySec += Number(l.totalStudySec) || 0;
+      });
+      byChapter = Array.from(chMap.values())
+        .map((x) => {
+          const chTotal = chapterTotalsMap && chapterTotalsMap[x.chapterNo] ? Number(chapterTotalsMap[x.chapterNo]) : null;
+          return {
+            chapterNo: x.chapterNo,
+            chapterName: x.chapterName,
+            attempts: x.attempts,
+            validCount: x.validCount,
+            uniqueSolved: chTotal ? Math.min(x.uniqueSet.size, chTotal) : x.uniqueSet.size,
+            totalInChapter: chTotal,
+            studySec: x.studySec,
+          };
+        })
+        .sort((a, b) => Number(a.chapterNo) - Number(b.chapterNo));
+    } else {
+      byChapter = Object.values(store.chapters)
+        .map((ch) => {
+          const chTotal = chapterTotalsMap && chapterTotalsMap[ch.chapterNo] ? Number(chapterTotalsMap[ch.chapterNo]) : null;
+          const u = Array.isArray(ch.uniqueIds) ? ch.uniqueIds.length : 0;
+          return {
+            chapterNo: ch.chapterNo,
+            chapterName: ch.chapterName,
+            attempts: Number(ch.attempts) || 0,
+            validCount: 0,
+            uniqueSolved: chTotal ? Math.min(u, chTotal) : u,
+            totalInChapter: chTotal,
+            studySec: 0,
+          };
+        })
+        .sort((a, b) => Number(a.chapterNo) - Number(b.chapterNo));
+    }
 
     const totalSolveSec = logs.reduce((acc, l) => acc + (Number(l.solveSec) || 0), 0);
     const totalReviewSec = logs.reduce((acc, l) => acc + (Number(l.reviewSec) || 0), 0);
@@ -1289,7 +1355,7 @@ window.AppCommon = {
     };
   },
 
-  getKeieiAnalytics(totalQuestions = DEFAULT_KEIEI_TOTAL, totalTemplates = DEFAULT_KEIEI_TEMPLATES) {
+  getKeieiAnalytics(totalQuestions = DEFAULT_KEIEI_TOTAL, totalTemplates = DEFAULT_KEIEI_TEMPLATES, companyTotalsMap = null) {
     const logs = this.getStudyLogs().filter((l) => l.subdomain === "keiei");
     const totalAttempts = logs.length;
     const uniqueQuestionIds = new Set(logs.map((l) => l.problemId));
@@ -1332,14 +1398,21 @@ window.AppCommon = {
       chObj.studySec += Number(l.totalStudySec) || 0;
     });
 
+    const perCompDefault = totalTemplates || DEFAULT_KEIEI_TEMPLATES;
     const byCompany = Array.from(byCompanyMap.values())
-      .map((x) => ({
-        companyId: x.companyId,
-        companyName: x.companyName,
-        attempts: x.attempts,
-        uniqueSolved: x.uniqueSet.size,
-        studySec: x.studySec,
-      }))
+      .map((x) => {
+        const compTot = companyTotalsMap && companyTotalsMap[x.companyId]
+          ? Number(companyTotalsMap[x.companyId])
+          : perCompDefault;
+        return {
+          companyId: x.companyId,
+          companyName: x.companyName,
+          attempts: x.attempts,
+          uniqueSolved: Math.min(x.uniqueSet.size, compTot),
+          totalInCompany: compTot,
+          studySec: x.studySec,
+        };
+      })
       .sort((a, b) => (COMPANY_ORDER[a.companyId] || 99) - (COMPANY_ORDER[b.companyId] || 99));
 
     const byChapter = Array.from(byChapterMap.values())
@@ -1382,10 +1455,11 @@ window.AppCommon = {
 
   getOverallAnalytics(counts = {}) {
     const se = this.getSeisanhyoAnalytics(counts.seisanTotal || DEFAULT_SEISANHYO_TOTAL);
-    const sh = this.getShiwakeAnalytics(counts.shiwakeTotal || null);
+    const sh = this.getShiwakeAnalytics(counts.shiwakeTotal || null, counts.shiwakeChapterTotals || null);
     const ke = this.getKeieiAnalytics(
       counts.keieiQuestions || DEFAULT_KEIEI_TOTAL,
-      counts.keieiTemplates || DEFAULT_KEIEI_TEMPLATES
+      counts.keieiTemplates || DEFAULT_KEIEI_TEMPLATES,
+      counts.keieiCompanyTotals || null
     );
     return {
       seisanhyo: se,
@@ -1585,7 +1659,7 @@ window.AppCommon = {
     });
 
     const subMap = { seisanhyo: "s", shiwake: "w", keiei: "k" };
-    // ミリ秒精度タイムスタンプ(t[1])＋userAnswer(t[20])を完全保持
+    // タイムスタンプ(t[1]・同秒時はlogIdのミリ秒で順序維持)＋userAnswer(t[20])を保持
     const compactLogs = logs.map((l) => [
       l.logId,
       safeTimeMs(l.timestamp),

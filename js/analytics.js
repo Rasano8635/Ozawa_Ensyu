@@ -10,12 +10,15 @@ const state = {
   counts: {
     seisanTotal: window.AppCommon.DEFAULT_SEISANHYO_TOTAL,
     shiwakeTotal: null,
+    shiwakeChapterTotals: null,
     keieiQuestions: window.AppCommon.DEFAULT_KEIEI_TOTAL,
     keieiTemplates: window.AppCommon.DEFAULT_KEIEI_TEMPLATES,
+    keieiCompanyTotals: null,
   },
   activeDomain: "boki3",
   activeBokiSub: "seisanhyo",
   cachedSyncCode: "",
+  syncCacheCompressed: false,
   syncCacheVersion: 0,
   exportFeedbackTimerId: null,
 };
@@ -115,15 +118,20 @@ function copyTextExecCommand(text) {
 
 function refreshSyncCodeCache() {
   const ver = ++state.syncCacheVersion;
-  // 同期的に即使えるフォールバック版を先に用意し、すぐ裏でgzip版へ差し替える
+  state.syncCacheCompressed = false;
   state.cachedSyncCode = window.AppCommon.exportSyncCodeSync();
   window.AppCommon.exportSyncCode()
     .then((gzCode) => {
       if (ver === state.syncCacheVersion && gzCode) {
         state.cachedSyncCode = gzCode;
+        state.syncCacheCompressed = true;
       }
     })
-    .catch(() => {});
+    .catch(() => {
+      if (ver === state.syncCacheVersion) {
+        state.syncCacheCompressed = true;
+      }
+    });
 }
 
 function formatGrowthBadge(pointDiff, growthPct, validAttemptCount) {
@@ -178,7 +186,7 @@ function renderSeisanPanel(se) {
       .join("");
 
     tableHtml = `
-      <p class="table-scroll-note">※表は左右にスクロールできます（初回・最新・最高・伸び率は有効試行のみで算出）</p>
+      <p style="font-size:0.78rem; color:var(--muted); margin:0 0 8px;">※表の初回・最新・最高・伸び率は<strong>有効試行（全入力＆1分以上）のみ</strong>で算出しています（問題一覧カードの過去最高は全試行基準）。スマホでは表を左右にスクロールできます。</p>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -253,7 +261,7 @@ function renderShiwakePanel(sh) {
             (ch) => `
             <div class="breakdown-tile">
               <div class="breakdown-tile-title">${escapeHtml(ch.chapterName)}</div>
-              <div class="breakdown-tile-meta">延べ ${ch.attempts}問 ／ 網羅 ${ch.uniqueSolved}問</div>
+              <div class="breakdown-tile-meta">延べ ${ch.attempts}問（有効 ${ch.validCount}回） ／ 網羅 ${ch.uniqueSolved}${ch.totalInChapter ? ` / ${ch.totalInChapter}` : ""}問</div>
             </div>
           `
           )
@@ -271,7 +279,7 @@ function renderShiwakePanel(sh) {
             const v = window.AppCommon._resolveLogValidEquiv(a);
             const invTag = v.isValid ? "" : `<span class="attempt-invalid-tag">無効</span>`;
             const cls = v.isValid ? "attempt-chip" : "attempt-chip is-invalid-attempt";
-            return `<span class="${cls}">${invTag}${a.attemptNo}回目: ${a.accuracyRate === 100 ? "正解" : "不正解"} / ${window.AppCommon.formatDuration(a.solveSec)}</span>`;
+            return `<span class="${cls}">${invTag}${a.attemptNo}回目: ${a.accuracyRate === 100 ? "正解" : "不正解"} / 解答${window.AppCommon.formatDuration(a.solveSec)} / 確認${window.AppCommon.formatDuration(a.reviewSec)}</span>`;
           })
           .join("");
         return `
@@ -284,6 +292,7 @@ function renderShiwakePanel(sh) {
             <td class="num">${window.AppCommon.formatRateText(r.latestRate)}</td>
             <td class="num"><strong>${window.AppCommon.formatRateText(r.bestRate)}</strong></td>
             <td class="num">${formatGrowthBadge(r.ratePointDiff, r.rateGrowthPct, r.validAttemptCount)}</td>
+            <td class="num">${window.AppCommon.formatDurationDelta(r.timeDiffSec)}</td>
             <td><div class="attempt-chip-list">${chips}</div></td>
           </tr>
         `;
@@ -302,8 +311,9 @@ function renderShiwakePanel(sh) {
               <th class="num">初回(有効)</th>
               <th class="num">最新(有効)</th>
               <th class="num">最高(有効)</th>
-              <th class="num">伸び</th>
-              <th>試行履歴</th>
+              <th class="num">正答率の伸び</th>
+              <th class="num">解答時間変化</th>
+              <th>試行別履歴（正誤・解答時間・解説確認時間）</th>
             </tr>
           </thead>
           <tbody>${bodyRows}</tbody>
@@ -340,7 +350,7 @@ function renderShiwakePanel(sh) {
       <div class="kpi-tile">
         <span class="kpi-label">反復演習の平均伸び（有効のみ）</span>
         <span class="kpi-value" style="font-size: 0.96rem;">${repeatText}</span>
-        <span class="kpi-sub">対象: 有効解答2回以上の問題</span>
+        <span class="kpi-sub">${rs.repeatTimeCount > 0 ? `最高平均 ${window.AppCommon.formatRateText(rs.avgBestRate)} ／ 時間変化 ${window.AppCommon.formatDurationDelta(rs.avgTimeDiffSec)}` : "対象: 有効解答2回以上の問題"}</span>
       </div>
     </div>
     <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${Math.min(100, sh.coverageRate)}%;"></div></div>
@@ -370,7 +380,7 @@ function renderKeieiPanel(ke) {
             (c) => `
             <div class="breakdown-tile">
               <div class="breakdown-tile-title">${escapeHtml(c.companyName)}</div>
-              <div class="breakdown-tile-meta">延べ ${c.attempts}問（網羅 ${c.uniqueSolved} / 42問） ／ ⏱ ${window.AppCommon.formatDuration(c.studySec)}</div>
+              <div class="breakdown-tile-meta">延べ ${c.attempts}問（網羅 ${c.uniqueSolved} / ${c.totalInCompany}問） ／ ⏱ ${window.AppCommon.formatDuration(c.studySec)}</div>
             </div>
           `
           )
@@ -571,7 +581,9 @@ el.copySyncUrlBtn.addEventListener("click", () => {
   if (syncUrl.length > 7500) {
     el.syncExportMsg.classList.remove("hidden");
     el.syncExportMsg.classList.add("is-err");
-    el.syncExportMsg.textContent = "記録件数が非常に多いためURL長の上限を超えました。「同期コードをコピー」または「JSONファイル保存」を使ってください。";
+    el.syncExportMsg.textContent = !state.syncCacheCompressed
+      ? "圧縮データを準備中です。1秒後にもう一度ボタンを押してください。"
+      : "記録件数が非常に多いためURL長の上限を超えました。「同期コードをコピー」または「JSONファイル保存」を使ってください。";
     return;
   }
   copyTextFromGesture(syncUrl).then((ok) => {
@@ -678,6 +690,11 @@ async function init() {
       const kd = await rKe.json();
       if (kd.questions) state.counts.keieiQuestions = kd.questions.length;
       if (kd.templates) state.counts.keieiTemplates = kd.templates.length;
+      if (Array.isArray(kd.companies)) {
+        const cmap = {};
+        kd.companies.forEach((c) => { if (c.id && c.question_count) cmap[c.id] = c.question_count; });
+        state.counts.keieiCompanyTotals = cmap;
+      }
     }
   } catch {}
   if (window.AppCommon.ENABLE_SHIWAKE_DATA_FETCH) {
@@ -688,6 +705,12 @@ async function init() {
         if (Array.isArray(arrSh) && arrSh.length) {
           state.counts.shiwakeTotal = arrSh.length;
           window.AppCommon.setShiwakeTotalCount(arrSh.length);
+          const chTots = {};
+          arrSh.forEach((q) => {
+            const k = String(q.chapter_no);
+            chTots[k] = (chTots[k] || 0) + 1;
+          });
+          state.counts.shiwakeChapterTotals = chTots;
         }
       }
     } catch {}

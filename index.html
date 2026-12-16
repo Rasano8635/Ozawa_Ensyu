@@ -161,7 +161,7 @@
         if (bokiStats) {
           bokiStats.innerHTML =
             `<span>精算表：延べ${all.seisanhyo.totalAttempts}問（網羅 ${all.seisanhyo.uniqueSolved}/${all.seisanhyo.totalProblems}）</span>` +
-            `<span>仕訳：延べ${all.shiwake.totalAttempts}問</span>`;
+            `<span>仕訳：延べ${all.shiwake.totalAttempts}問（網羅 ${all.shiwake.uniqueSolved}/${all.shiwake.totalProblems}）</span>`;
         }
         const keieiStats = document.getElementById("home-keiei-stats");
         if (keieiStats) {
