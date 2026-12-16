@@ -262,7 +262,7 @@ function renderShiwakePanel(sh) {
     `;
   }
 
-  let tableHtml = `<div class="empty-state">仕訳モジュールの統合・演習後に、ここに章別集計および問題別の試行履歴・有効試行ベースの伸び率が自動表示されます。</div>`;
+  let tableHtml = `<div class="empty-state">まだ仕訳の回答履歴がありません。仕訳演習で解答すると、ここに章別集計および問題別の試行履歴・有効試行ベースの伸び率が自動表示されます。</div>`;
   if (sh.problemRows.length > 0) {
     const bodyRows = sh.problemRows
       .map((r) => {

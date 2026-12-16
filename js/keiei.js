@@ -181,6 +181,9 @@ function renderTimerUI() {
   if (!state.answered) {
     el.quizTimerPill.classList.remove("is-reviewing");
     el.quizTimerPill.textContent = `⏱ ${window.AppCommon.formatDuration(state.solveSec)}`;
+  } else if (!state.currentLogId) {
+    el.quizTimerPill.classList.remove("is-reviewing");
+    el.quizTimerPill.textContent = "記録対象外（確認のみ）";
   } else {
     el.quizTimerPill.classList.add("is-reviewing");
     el.quizTimerPill.textContent =

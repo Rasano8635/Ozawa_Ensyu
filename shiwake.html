@@ -1,47 +1,152 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex, nofollow" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#123451">
+  <meta name="description" content="日商簿記3級の仕訳を、章と難易度を選んで練習できる演習アプリです。">
   <title>仕訳演習 | OZAWA SEMINAR</title>
-  <link rel="stylesheet" href="./css/common.css" />
+  <link rel="stylesheet" href="./css/shiwake.css">
+  <script src="./js/common.js" defer></script>
+  <script src="./js/shiwake.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="header-inner">
-      <a href="index.html" class="brand-link">
-        <div class="brand-dots" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-        </div>
+  <div class="shiwake-app">
+    <header class="shiwake-header">
+      <div class="shiwake-shell shiwake-header-inner">
         <div>
-          <span class="brand-en">OZAWA SEMINAR</span>
-          <h1 class="brand-title">仕訳演習</h1>
+          <nav class="shiwake-nav-links" aria-label="ページ移動">
+            <a id="nav-boki3" class="shiwake-back" href="boki3.html">← 簿記3級メニュー</a>
+            <a id="nav-home" class="shiwake-back" href="index.html">トップメニュー</a>
+            <a id="nav-analytics" class="shiwake-back" href="analytics.html">📊 学習記録</a>
+          </nav>
+          <div class="shiwake-brand">日商簿記3級 <span>仕訳演習</span></div>
         </div>
-      </a>
-      <nav class="header-nav">
-        <a href="boki3.html" class="nav-pill nav-pill-outline">簿記3級メニュー</a>
-        <a href="index.html" class="nav-pill">トップメニューに戻る</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="card" style="max-width: 620px; margin: 24px auto; text-align: center; padding: 36px 24px;">
-      <span class="badge badge-sky" style="margin-bottom: 12px;">統合待機ページ</span>
-      <h2 style="margin: 0 0 10px; color: var(--navy);">仕訳演習をここに統合します</h2>
-      <p style="color: var(--muted); font-size: 0.9rem; margin: 0 0 22px;">
-        仕訳担当から受け取った <code>shiwake.html</code> / <code>css/shiwake.css</code> / <code>js/shiwake.js</code> / <code>data/shiwake_data.json</code> を同じフォルダへ配置し、回答送信時に <code>AppCommon.recordShiwakeAnswer()</code> を接続すれば学習記録・伸び率・PC⇄スマホ同期まで自動連動します。
-      </p>
-      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-        <a href="boki3.html" class="btn btn-outline">簿記3級メニューに戻る</a>
-        <a href="index.html" class="btn btn-primary">トップメニューに戻る</a>
+        <div class="shiwake-header-note">自分のペースで、一問ずつ。</div>
       </div>
-    </section>
-  </main>
+    </header>
 
-  <footer class="site-footer">
-    OZAWA SEMINAR — 合同ゼミ 学習支援アプリ開発プロジェクト
-  </footer>
+    <!-- 30秒無操作 一時停止バナー（固定オーバーレイ・レイアウトシフトなし） -->
+    <div id="shiwake-idle-banner" class="shiwake-idle-banner" hidden role="status" aria-live="polite">
+      <div class="shiwake-idle-text">
+        <span>⏸ 30秒以上操作がないため、時間計測を一時停止しています</span>
+        <small>画面のクリック・入力・ホイール操作、または右のボタンで計測を再開します</small>
+      </div>
+      <button id="shiwake-resume-btn" type="button" class="shiwake-resume-btn">▶ 計測を再開</button>
+    </div>
+
+    <main class="shiwake-shell">
+      <div id="loading-screen" class="shiwake-panel shiwake-loading" role="status">問題を読み込んでいます…</div>
+
+      <section id="setup-screen" class="shiwake-screen" hidden aria-labelledby="setup-title">
+        <div class="shiwake-intro">
+          <p class="shiwake-eyebrow">PRACTICE SETTINGS</p>
+          <h1 id="setup-title">今日の演習を設定する</h1>
+          <p>章、難易度、問題数を選んで始めましょう。解答後すぐに解説を確認できます。</p>
+        </div>
+
+        <div class="shiwake-setup-grid">
+          <section class="shiwake-panel shiwake-setting" aria-labelledby="chapters-title">
+            <div class="shiwake-section-heading">
+              <div><span class="shiwake-step">01</span><h2 id="chapters-title">章を選ぶ</h2></div>
+              <button id="toggle-chapters" type="button" class="shiwake-text-button">すべて解除</button>
+            </div>
+            <p class="shiwake-help">複数選択できます</p>
+            <div id="chapter-options" class="shiwake-chapter-options"></div>
+          </section>
+
+          <div class="shiwake-setup-side">
+            <section class="shiwake-panel shiwake-setting" aria-labelledby="difficulty-title">
+              <div class="shiwake-section-heading"><div><span class="shiwake-step">02</span><h2 id="difficulty-title">難易度を選ぶ</h2></div></div>
+              <div id="difficulty-options" class="shiwake-difficulty-options"></div>
+            </section>
+
+            <section class="shiwake-panel shiwake-setting" aria-labelledby="count-title">
+              <div class="shiwake-section-heading"><div><span class="shiwake-step">03</span><h2 id="count-title">出題数を決める</h2></div></div>
+              <div class="shiwake-count-presets" aria-label="出題数の候補">
+                <button type="button" data-count="5">5問</button>
+                <button type="button" data-count="10">10問</button>
+                <button type="button" data-count="20">20問</button>
+              </div>
+              <label class="shiwake-count-label" for="question-count">出題数を入力</label>
+              <div class="shiwake-count-input-wrap"><input id="question-count" type="number" min="1" step="1" value="5" inputmode="numeric"><span>問</span></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="shiwake-start-panel shiwake-panel">
+          <div>
+            <p id="matching-count" class="shiwake-match-count" aria-live="polite">該当問題数：—</p>
+            <p id="setup-message" class="shiwake-setup-message" aria-live="polite"></p>
+          </div>
+          <div class="shiwake-start-actions">
+            <button id="start-all" type="button" class="shiwake-button shiwake-button-secondary" hidden>該当する問題すべてで開始する</button>
+            <button id="start-button" type="button" class="shiwake-button shiwake-button-primary">演習を開始する</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="quiz-screen" class="shiwake-screen" hidden aria-labelledby="quiz-title">
+        <div class="shiwake-quiz-top">
+          <div><p class="shiwake-eyebrow">JOURNAL ENTRY PRACTICE</p><h1 id="quiz-title" tabindex="-1">仕訳問題</h1></div>
+          <div class="shiwake-quiz-meta">
+            <span id="shiwake-timer-pill" class="shiwake-timer-pill" aria-live="off">⏱ 00分00秒</span>
+            <div id="quiz-position" class="shiwake-position"></div>
+          </div>
+        </div>
+        <div id="quiz-progress" class="shiwake-progress" role="progressbar" aria-label="演習の進捗" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="quiz-progress-fill"></div></div>
+
+        <article class="shiwake-panel shiwake-question-card">
+          <div class="shiwake-badges"><span id="question-chapter" class="shiwake-badge"></span><span id="question-difficulty" class="shiwake-badge shiwake-badge-accent"></span></div>
+          <h2>次の取引を仕訳しなさい</h2>
+          <p id="question-text" class="shiwake-question-text"></p>
+        </article>
+
+        <section class="shiwake-panel shiwake-answer-card" aria-labelledby="answer-title">
+          <div class="shiwake-section-heading"><div><span class="shiwake-step">ANSWER</span><h2 id="answer-title">解答欄</h2></div></div>
+          <p class="shiwake-help">使わない行は空欄のままで解答できます。科目と金額はセットで入力してください。仕訳不要の問題はすべて空欄で解答します。残高や利益などは解説で確認できます。</p>
+          <div id="answer-parts" class="shiwake-answer-parts"></div>
+          <p id="answer-error" class="shiwake-answer-error" role="alert" hidden></p>
+          <div class="shiwake-quiz-actions">
+            <button id="skip-button" type="button" class="shiwake-button shiwake-button-secondary">答えを見る（スキップ）</button>
+            <button id="submit-button" type="button" class="shiwake-button shiwake-button-primary">解答する</button>
+          </div>
+        </section>
+
+        <section id="feedback" class="shiwake-panel shiwake-feedback" hidden aria-live="polite" aria-labelledby="feedback-title">
+          <div class="shiwake-feedback-head">
+            <div id="feedback-status" class="shiwake-feedback-status"></div>
+            <span id="feedback-valid-pill" class="shiwake-valid-pill is-valid"></span>
+          </div>
+          <h2 id="feedback-title">正解の仕訳</h2>
+          <div id="correct-entries" class="shiwake-correct-parts"></div>
+          <div class="shiwake-explanation"><h3>この問題のポイント</h3><p id="question-intent"></p><h3>解説</h3><p id="question-explanation"></p></div>
+          <p id="feedback-review-note" class="shiwake-review-note"></p>
+          <button id="next-button" type="button" class="shiwake-button shiwake-button-primary">✅ 解説を確認して次の問題へ</button>
+        </section>
+      </section>
+
+      <section id="result-screen" class="shiwake-screen" hidden aria-labelledby="result-title">
+        <div class="shiwake-intro"><p class="shiwake-eyebrow">SESSION COMPLETE</p><h1 id="result-title" tabindex="-1">演習結果</h1><p>今回の結果を確認して、苦手な問題をもう一度解いてみましょう。</p></div>
+        <div class="shiwake-panel shiwake-result-summary">
+          <div>
+            <div>
+              <span id="result-score" class="shiwake-score"></span>
+              <span id="result-rate" class="shiwake-rate"></span>
+            </div>
+            <div id="result-meta" class="shiwake-result-meta"></div>
+          </div>
+          <p id="result-message"></p>
+        </div>
+        <section class="shiwake-panel shiwake-result-list" aria-labelledby="result-list-title"><h2 id="result-list-title">解いた問題</h2><ol id="result-items"></ol></section>
+        <div class="shiwake-result-actions">
+          <a href="analytics.html" class="shiwake-button shiwake-button-secondary shiwake-result-link">📊 学習記録を見る</a>
+          <button id="review-button" type="button" class="shiwake-button shiwake-button-primary" hidden>間違えた問題だけ復習する</button>
+          <button id="back-to-setup" type="button" class="shiwake-button shiwake-button-secondary">出題設定に戻る</button>
+        </div>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

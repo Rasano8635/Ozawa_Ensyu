@@ -1,5 +1,5 @@
 /**
- * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v12)
+ * OZAWA SEMINAR 学習支援アプリ 共通基盤 (v13)
  * - 単一定義テーブル（APP_CONFIG）による仕様一元管理
  * - 30秒無操作で「引かずにそのまま止める」アクティブタイマー（30秒以降の非アクティブ時間は計測しない）
  *   ※confirmダイアログ一時停止保護、裏タブ復帰時の誤解除防止、冪等stop()対応
@@ -18,7 +18,7 @@ const APP_CONFIG = Object.freeze({
     STUDY_LOGS: "ozawa_seminar_study_logs_final_v1",
   }),
   // 仕訳データ統合後に true へ切り替える
-  ENABLE_SHIWAKE_DATA_FETCH: false,
+  ENABLE_SHIWAKE_DATA_FETCH: true,
   // 合格基準（厳密70.0%以上）
   PASS_RATE: 70,
   // 30秒無操作で停止（方針①-B：無操作30秒分は減算せず、その時点で停止）
@@ -244,7 +244,7 @@ function showStorageWarning(msg) {
   bar.textContent =
     msg ||
     "⚠ このブラウザ環境では学習記録を保存できません。シークレットモードやアプリ内ブラウザを避け、通常のChrome／Safariで開いてください。";
-  const header = document.querySelector(".site-header");
+  const header = document.querySelector(".site-header, .shiwake-header");
   if (header && header.parentNode) {
     header.parentNode.insertBefore(bar, header.nextSibling);
   } else {
@@ -278,7 +278,7 @@ function safeSetItem(key, value) {
 
 function initCommonEnvironment() {
   if (typeof document === "undefined") return;
-  const header = document.querySelector(".site-header");
+  const header = document.querySelector(".site-header, .shiwake-header");
   let lastSyncedH = -1;
   const syncHeaderHeight = () => {
     if (!header) return;
@@ -934,8 +934,8 @@ window.AppCommon = {
     this._saveRawShiwakeStore(store);
   },
 
-  recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false, solveSec = 0, allFieldsFilled = true) {
-    if (!problemId) return null;
+  recordShiwakeAnswer(problemId, chapterNo = "", chapterName = "", isCorrect = false, solveSec = 0, allFieldsFilled = true, problemTitle = "") {
+    if (!problemId) return { logId: null, log: null };
     const store = this._getRawShiwakeStore();
     const pid = String(problemId);
     const prev = store.solvedProblems[pid] || { attempts: 0, correct: 0 };
@@ -947,7 +947,7 @@ window.AppCommon = {
       chapterNo,
       chapterName: chapterName || (chapterNo ? `第${chapterNo}章` : ""),
       problemId: pid,
-      problemTitle: pid,
+      problemTitle: problemTitle || pid,
       attemptNo: nextAttempt,
       score: isCorrect ? 1 : 0,
       maxScore: 1,
@@ -959,7 +959,7 @@ window.AppCommon = {
       adjustmentCount: 1,
     });
 
-    if (!saved) return null;
+    if (!saved) return { logId: null, log };
 
     store.totalAttempts += 1;
     prev.attempts = nextAttempt;
@@ -984,7 +984,7 @@ window.AppCommon = {
     }
 
     this._saveRawShiwakeStore(store);
-    return log.logId;
+    return { logId: log.logId, log };
   },
 
   /* =========================================================
